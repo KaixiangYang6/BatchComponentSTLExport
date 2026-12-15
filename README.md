@@ -2,96 +2,304 @@
 
 **A batch STL export add-in for Autodesk Fusion**
 
-- **Version:** 1.2.1
-- **Original author:** Kai
-- **Original development date:** December 14, 2026
+**Version:** 1.2.1  
+**Original Author:** Kai  
+**Original Development Date:** December 14, 2026  
+**Latest Update:** December 15, 2026
+
+---
 
 ## Overview
 
-Batch Component STL Export is a Python add-in for Autodesk Fusion. It batch-exports eligible visible component occurrences as separate binary STL files, reducing repetitive work in multi-component 3D-printing workflows.
+Batch Component STL Export is an add-in for Autodesk Fusion designed to simplify and accelerate STL export workflows for 3D printing.
 
-## Features
+Built on the native Fusion 3D Print export functionality, this add-in significantly improves export efficiency by allowing users to select multiple visible component occurrences and export them as individual STL files in a single operation.
 
-- Select multiple component occurrences in the graphics viewport or Browser.
-- Export eligible visible component occurrences as individual STL files.
-- Filter hidden occurrences and apply the add-in's parent/child visibility rules.
-- Choose STL output units.
-- Use Low, Medium, High, or Custom mesh refinement; Medium is the default.
-- Customize the full filename for a single selected component.
-- Apply a filename suffix to multiple selected components; the default suffix is `V1`.
-- Preview the complete output filename list before exporting.
-- Never overwrite existing files; resolve filename collisions with unique names.
+Instead of manually selecting and exporting components one by one, users can batch-process multiple components, customize filenames, configure mesh refinement settings, and preview the output file list before exporting.
+
+The add-in is designed to integrate naturally into existing Fusion modeling and 3D printing workflows without modifying the original design.
+
+## Key Features
+
+### 1. Batch Component Selection
+
+- Select multiple component occurrences directly in the Fusion graphics viewport.
+- Select multiple component occurrences from the Browser.
+- Export each eligible component occurrence as an independent STL file.
+- Preserve the original assembly and component structure.
+
+### 2. Visibility-Based Export
+
+- Automatically filter out hidden component occurrences.
+- Recursively evaluate nested component visibility.
+- Export only eligible visible child components when a parent assembly is selected.
+- If a parent component is hidden, its entire component branch is excluded, even if individual child visibility settings are enabled.
+- Prevent unintended exports of hidden geometry.
+
+### 3. Flexible Filename Customization
+
+- Customize the complete filename when only one component is selected.
+- Apply custom filename suffixes when multiple components are selected.
+- Use `V1` as the default filename suffix.
+- Automatically generate unique filenames to prevent overwriting existing files.
+
+### 4. Filename Preview
+
+- Preview the complete list of filenames before exporting.
+- Automatically update the preview when component selections or naming settings change.
+- Display filenames in a clean, scrollable list.
+- Exclude hidden components from the export preview.
+- Display up to nine filename preview rows in the command interface.
+
+### 5. STL Export Settings
+
+- STL (Binary) export format.
+- Selectable output units.
+- Low, Medium, High, and Custom mesh refinement settings.
+- Medium is the default refinement level.
+- Adjustable mesh refinement parameters.
+- Native Fusion refinement presets with read-only parameter values.
+- Custom refinement values can be configured when needed.
+
+### 6. Output Management
+
+- Choose a custom destination folder.
+- Existing files are never overwritten.
+- Automatically handle filename conflicts.
 - Optionally open the destination folder after export.
+- Canceling the folder selection returns to the add-in interface without losing the current settings.
 
-## Manual Installation
+### 7. Optimized User Interface
 
-This download is a standard Fusion API Python Add-In folder. It is intended to be installed manually through Fusion's Add-Ins workflow.
+- Simplified command interface with unnecessary display elements removed.
+- Compact refinement preset information display.
+- Expanded filename preview area.
+- Dynamically calculated initial command panel height based on the active graphics viewport.
+- Improved vertical space utilization to reduce unnecessary scrolling.
+- Dedicated Export Selected button at the bottom of the command interface.
+
+## Workflow
+
+Batch Component STL Export integrates directly into the existing Autodesk Fusion modeling and 3D printing workflow.
+
+1. Complete your 3D model in Fusion.
+2. Select multiple visible component occurrences in the graphics viewport or Browser.
+3. Configure the STL format, output units, and mesh refinement settings.
+4. Customize the filename or batch filename suffix.
+5. Review the automatically generated filename preview.
+6. Click **Export Selected**.
+7. Choose the destination folder.
+8. The add-in exports each eligible component occurrence as an individual STL file.
+
+The exported STL files can then be imported directly into slicing applications such as Bambu Studio, OrcaSlicer, Ultimaker Cura, or PrusaSlicer.
+
+By consolidating repetitive export operations into a single workflow, the add-in reduces manual work, improves filename consistency, and makes multi-component 3D printing preparation more efficient.
+
+## Installation
+
+This release is packaged as an Autodesk Fusion `.bundle` add-in. Install the **entire** `BatchComponentSTLExport.bundle` folder in the `ApplicationPlugins` directory. Do not copy only the `Contents` folder or individual files.
 
 ### Windows
 
-1. Close Autodesk Fusion.
-2. Extract the ZIP file.
-3. Copy the entire `BatchComponentSTLExport` folder to:
+1. Download the latest release ZIP package from the GitHub Releases section.
+2. Extract the ZIP package.
+3. Copy the entire `BatchComponentSTLExport.bundle` folder.
+4. In File Explorer, enter the following path in the address bar:
 
-   `%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns`
+```text
+%APPDATA%\Autodesk\ApplicationPlugins
+```
 
-4. Confirm the resulting structure is:
+5. Paste `BatchComponentSTLExport.bundle` into the `ApplicationPlugins` folder.
+6. Restart Autodesk Fusion.
 
-   `...\API\AddIns\BatchComponentSTLExport\BatchComponentSTLExport.py`
+### macOS — Autodesk Website / Web Install
 
-   `...\API\AddIns\BatchComponentSTLExport\BatchComponentSTLExport.manifest`
+1. Download the latest release ZIP package from the GitHub Releases section.
+2. Extract the ZIP package.
+3. Open Finder.
+4. Press **Command + Shift + G** to open **Go to Folder**.
+5. Enter the following path:
 
-5. Start Autodesk Fusion.
-6. Open **Utilities → Add-Ins → Scripts and Add-Ins** (or press `Shift + S`).
-7. Open the **Add-Ins** tab, select **Batch Component STL Export**, and click **Run**.
-8. Optionally enable **Run on Startup** to load the add-in automatically when Fusion starts.
+```text
+~/Library/Application Support/Autodesk/ApplicationPlugins
+```
 
-### macOS
+6. Copy the entire `BatchComponentSTLExport.bundle` folder into `ApplicationPlugins`.
+7. Restart Autodesk Fusion.
 
-Copy the entire `BatchComponentSTLExport` folder to:
+If the `ApplicationPlugins` folder does not exist, create it at the path above.
 
-`~/Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns`
+### macOS — Mac App Store (MAS) Build
 
-Then restart Fusion and run the add-in from **Utilities → Add-Ins → Scripts and Add-Ins**.
+For a Fusion installation running in the Mac App Store sandbox, use the sandbox-specific location instead:
 
-### Load from another folder
+```text
+~/Library/Containers/com.autodesk.mas.fusion360/Data/Library/Application Support/Autodesk/ApplicationPlugins
+```
 
-If the add-in is stored elsewhere, open **Scripts and Add-Ins**, click the **+** menu, choose the option to add an add-in from your device, and select the `BatchComponentSTLExport` folder. Fusion will remember the linked folder.
+Use Finder's **Go to Folder** command (**Command + Shift + G**) to open this location. If the `ApplicationPlugins` folder does not exist, create it, then copy the entire `BatchComponentSTLExport.bundle` folder into it.
+
+**Important:** Use the path that matches the way Autodesk Fusion is installed on your Mac. The regular web installation and the Mac App Store sandbox use different locations.
+
+### Launch the Add-In
+
+1. Restart Autodesk Fusion after copying the bundle.
+2. Open **Scripts and Add-Ins** using `Shift + S`, or open it from the **Utilities** workspace.
+3. Select the **Add-Ins** tab.
+4. Locate **Batch Component STL Export** and click **Run** if it has not started automatically.
+5. Enable **Run on Startup** if you want the add-in to load automatically when Fusion starts.
+
+The `.bundle` package includes `PackageContents.xml`, the add-in manifests, the Python program, icons, and supporting resources.
+
+### macOS Installation Notes
+
+- The macOS `Library` folder is normally hidden in Finder. **Command + Shift + G** lets you enter the full path directly.
+- Copy the `.bundle` folder itself. Do not rename it or move only its internal `Contents` folder.
+- To inspect the bundle contents in Finder, right-click the `.bundle` folder and choose **Show Package Contents**. This is for inspection only; keep the original bundle structure intact.
+- If macOS reports a permissions problem while copying, select the `ApplicationPlugins` folder in Finder, choose **File > Get Info**, and check that your user account has **Read & Write** access.
 
 ## Uninstallation
 
-1. In **Scripts and Add-Ins → Add-Ins**, select **Batch Component STL Export** and click **Stop**.
-2. Disable **Run on Startup** if it is enabled.
-3. Close Fusion.
-4. Delete the `BatchComponentSTLExport` folder from the AddIns directory, or unlink it in the Scripts and Add-Ins dialog if it was loaded from another location.
+### Temporarily Disable the Add-In
 
-Removing the add-in does not delete existing Fusion designs or previously exported STL files.
+1. Open the Scripts and Add-Ins dialog.
+2. Select **Batch Component STL Export**.
+3. Click **Stop**.
+4. Disable **Run on Startup** if enabled.
 
-## Developer and Support
+### Permanently Uninstall on Windows
 
-- **Original author:** Kai
-- **Xiaohongshu username:** Kai
-- **Douyin nickname:** Kai
-- **Bilibili ID:** 装置设计Kai
-- **Instagram:** [@kaixiang_yang_](https://www.instagram.com/kaixiang_yang_/)
+1. Close Autodesk Fusion.
+2. Open:
 
-For installation help, bug reports, or feature requests, contact the developer via Instagram: **@kaixiang_yang_**.
+```text
+%APPDATA%\Autodesk\ApplicationPlugins
+```
 
-When reporting an issue, include your Fusion version, add-in version, a description of the issue, and relevant screenshots or error messages.
+3. Delete the entire `BatchComponentSTLExport.bundle` folder.
+
+### Permanently Uninstall on macOS
+
+1. Stop the add-in and disable **Run on Startup**.
+2. Quit Autodesk Fusion.
+3. In Finder, press **Command + Shift + G**.
+4. Open the same `ApplicationPlugins` location used during installation:
+   - **Autodesk website / web install:**
+
+```text
+~/Library/Application Support/Autodesk/ApplicationPlugins
+```
+
+   - **Mac App Store (MAS) build:**
+
+```text
+~/Library/Containers/com.autodesk.mas.fusion360/Data/Library/Application Support/Autodesk/ApplicationPlugins
+```
+
+5. Delete the entire `BatchComponentSTLExport.bundle` folder.
+6. Restart Autodesk Fusion.
+
+Uninstalling the add-in does not affect existing Fusion design files or previously exported STL files.
+
+## Compatibility
+
+- **Application:** Autodesk Fusion
+- **Extension Type:** Python Add-In (`.bundle`)
+- **Export Format:** STL (Binary)
+- **Supported Operating Systems:** Windows and macOS (Autodesk website/web installation and Mac App Store sandbox paths)
+- **Intended Use:** Component-based 3D printing workflows
+
+Compatibility should be verified against the Autodesk Fusion version used in your environment.
+
+## macOS Troubleshooting
+
+If the add-in does not appear in the Scripts and Add-Ins dialog:
+
+- Confirm that the bundle was copied to the correct `ApplicationPlugins` directory for your Fusion installation type.
+- Confirm that the folder is named exactly `BatchComponentSTLExport.bundle`.
+- Confirm that `PackageContents.xml` is directly inside the `.bundle` folder.
+- Check that your macOS user account has permission to read the bundle and write to the `ApplicationPlugins` folder.
+- Quit and restart Fusion after correcting the installation.
+
+For reference, Autodesk documents the bundle locations and package structure in its Fusion publishing and installation guidance:
+- [Autodesk Fusion publishing guidelines](https://aps.autodesk.com/marketplace/publisher-center/fusion-publisher-guidelines)
+- [Autodesk Fusion add-in installation locations](https://autodeskfusion360.github.io/Installation.html)
+
+## Developer Information
+
+**Original Author:** Kai
+
+**Original Development Date:** December 14, 2026
+
+**Social Media:**
+
+- Xiaohongshu: Kai
+- Douyin: Kai
+- Bilibili: 装置设计Kai
+- Instagram: @kaixiang_yang_
+
+## Technical Support
+
+For installation assistance, bug reports, feature requests, or other product-related questions, please contact the developer directly via Instagram.
+
+**Instagram:** @kaixiang_yang_
+
+When reporting an issue, please include:
+
+- Autodesk Fusion version.
+- Add-in version.
+- A description of the issue.
+- Relevant screenshots or error messages.
+
+The developer will respond as soon as possible.
 
 ## Version History
 
-### v1.2.1
+### v1.2.1 — December 15, 2026
 
-- Updated command panel sizing and interface layout.
-- Preserved the existing component-selection and STL-export workflow.
-- Retained filename customization, suffixes, filename preview, and output-folder options.
+First updated release following the initial v1.2.0 release.
 
-### v1.2.0
+**User Interface Improvements**
 
-- Initial public release.
+- Removed the redundant Structure display row to simplify the command interface.
+- Reduced the Native Fusion preset status display from two lines to one line.
+- Increased the filename preview area from eight to nine visible rows.
+- Optimized the vertical spacing of the Refinement Settings and Output sections.
+- Improved the initial command panel height calculation using the active graphics viewport.
+- The panel now requests an initial height based on the viewport height, leaving a 40-pixel margin to make better use of available screen space.
+- Preserved the original Export Selected button and its existing HTML control structure.
+
+**Bundle Packaging**
+
+- Converted the original add-in folder structure into an Autodesk Fusion `.bundle` package.
+- Added `PackageContents.xml` for Fusion bundle registration.
+- Organized the Python program, manifest, icons, HTML resources, and documentation into the standard `Contents` directory.
+- Preserved the original add-in ID and core export functionality.
+
+**Core Functionality**
+
+- Batch component selection and visibility filtering remain unchanged.
+- Filename customization and conflict protection remain unchanged.
+- STL export settings and mesh refinement functionality remain unchanged.
+- Existing export behavior is preserved.
+
+### v1.2.0 — December 14, 2026
+
+Initial public release.
+
 - Batch export of selected visible component occurrences.
 - Viewport and Browser multi-selection.
-- Visibility-aware component processing.
+- Recursive component visibility filtering.
 - Custom filename and batch suffix support.
-- Filename preview and STL export settings.
+- Real-time filename preview.
+- Adjustable STL export settings.
+- Automatic filename conflict protection.
+- Optional automatic opening of the output folder.
+- Updated add-in interface and custom toolbar icon.
+
+---
+
+**Batch Component STL Export**
+
+*Designed to make batch STL export in Autodesk Fusion faster, simpler, and more efficient.*
