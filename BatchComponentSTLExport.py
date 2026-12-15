@@ -1,4 +1,4 @@
-# Batch Component STL Export 1.2.0 — Autodesk Fusion Python add-in
+# Batch Component STL Export 1.2.1
 import adsk.core
 import adsk.fusion
 import os
@@ -224,7 +224,7 @@ def _show_refinement(inputs, name):
             field.isReadOnly = False
             if field.value == 'Unavailable':
                 field.value = ''
-        status.text = 'Custom: edit values in mm and degrees.'
+        status.formattedText = '<div style="margin:0 0 0 -10px; padding:0; text-align:left;">Custom: edit values in mm and degrees.</div>'
         return
     try:
         values = _read_preset(inputs, name)
@@ -232,12 +232,12 @@ def _show_refinement(inputs, name):
         message = 'Native Fusion preset (read-only).'
     except Exception:
         display = ['Unavailable'] * len(CUSTOM_FIELDS)
-        message = 'Preset values unavailable. Select a component to retry. Native preset export is still available.'
+        message = 'Preset unavailable; select a component to retry.'
     for k, value in zip(CUSTOM_FIELDS, display):
         field = fields.itemById(k)
         field.isReadOnly = True
         field.value = value
-    status.text = message
+    status.formattedText = '<div style="margin:0 0 0 -10px; padding:0; text-align:left;">' + message + '</div>'
 
 
 def _custom_values(inputs):
@@ -694,7 +694,6 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             default_unit = _default_unit_name()
             for unit_name in ('Centimeter', 'Millimeter', 'Meter', 'Inch', 'Foot'):
                 unit_dropdown.listItems.add(unit_name, unit_name == default_unit, '')
-            inputs.addStringValueInput('structure', 'Structure', 'One File per Component').isReadOnly = True
             group = inputs.addGroupCommandInput('refinement_settings', 'Refinement Settings')
             group.isExpanded = True
             fields = group.children
@@ -704,7 +703,10 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             for key, label in zip(CUSTOM_FIELDS, ('Surface Deviation (mm)', 'Normal Deviation (deg)', 'Maximum Edge Length (mm)', 'Aspect Ratio')):
                 field = fields.addStringValueInput(key, label, '')
                 field.isReadOnly = True
-            status = fields.addTextBoxCommandInput('preset_status', '', '', 2, True)
+            # Keep the preset status inside Refinement Settings, immediately
+            # after Aspect Ratio. A full-width, unlabeled textbox starts at the
+            # same left content edge as the group's Aspect Ratio row.
+            status = fields.addTextBoxCommandInput('preset_status', '', '', 1, True)
             status.isFullWidth = True
             _show_refinement(inputs, DEFAULT_REFINEMENT)
             output = inputs.addGroupCommandInput('output', 'Output')
@@ -716,9 +718,9 @@ class _Created(adsk.core.CommandCreatedEventHandler):
                 'filename_suffix', 'Filename Suffix', 'V1')
             suffix_input.tooltip = 'Appended to the file name, for example RobotHead_V1.stl. Always available. Leave blank to omit the suffix.'
             file_list = output.children.addTextBoxCommandInput(
-                'file_list_preview', 'Files to be exported', '', 8, True)
+                'file_list_preview', 'Files to be exported', '', 9, True)
             file_list.isFullWidth = True
-            file_list.numRows = 8
+            file_list.numRows = 9
             overwrite_notice = output.children.addTextBoxCommandInput(
                 'overwrite_notice', '', 'Existing files are never overwritten.', 1, True)
             overwrite_notice.isFullWidth = True
@@ -739,14 +741,22 @@ class _Created(adsk.core.CommandCreatedEventHandler):
 
             _update_filename_controls(inputs, reset_name=True)
 
-            # Open the native command dialog tall enough to show every input,
-            # including the Export Selected HTML button at the bottom.
-            # A zero height tells Fusion to size the dialog to fit its inputs.
-            # setDialogSize overrides the shorter size Fusion may have remembered
-            # from earlier runs, while still allowing the user to resize it later.
-            if not cmd.setDialogSize(400, 0):
-                # Fallback for Fusion builds where automatic fit is unavailable.
-                cmd.setDialogInitialSize(400, 820)
+            # Keep the v1.2.0 control hierarchy and 42px HTML button unchanged.
+            # Request a tall dialog based on the active graphics viewport so the
+            # full input stack, including Export Selected, is visible without scrolling.
+            # setDialogSize overrides a shorter size remembered from earlier runs.
+            try:
+                viewport = APP.activeViewport
+                viewport_height = int(viewport.height) if viewport and viewport.height else 0
+            except Exception:
+                viewport_height = 0
+
+            # Leave a small margin for Fusion's window chrome. If no viewport is
+            # available, use a tall desktop-friendly fallback.
+            dialog_height = max(480, viewport_height - 40) if viewport_height else 900
+            if not cmd.setDialogSize(400, dialog_height):
+                # Fallback for Fusion builds where setDialogSize is unavailable.
+                cmd.setDialogInitialSize(400, dialog_height)
 
             key = id(cmd)
             handlers = [_Changed(cmd), _Validate(cmd), _HTMLExport(cmd), _Destroy(key)]
