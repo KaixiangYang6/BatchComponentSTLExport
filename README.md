@@ -97,40 +97,51 @@ By consolidating repetitive export operations into a single workflow, the add-in
 
 ## Installation
 
-This release is packaged as an Autodesk Fusion `.bundle` add-in. Install the **entire** `BatchComponentSTLExport.bundle` folder in the `ApplicationPlugins` directory. Do not copy only the `Contents` folder or individual files.
+Choose **one** installation method. You can load the add-in directly from the manual install package or install the bundle in Fusion's `ApplicationPlugins` directory.
 
-### Windows
+### Option 1 — Load from your device (Windows and macOS)
 
-1. Download the latest release ZIP package from the GitHub Releases section.
-2. Extract the ZIP package.
-3. Copy the entire `BatchComponentSTLExport.bundle` folder.
-4. In File Explorer, enter the following path in the address bar:
+1. Download [BatchComponentSTLExport_v1.2.1_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.1/BatchComponentSTLExport_v1.2.1_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
+2. In Autodesk Fusion (Fusion 360), press `Shift + S` to open **Scripts and Add-Ins**.
+3. Click the arrow next to **+** at the top of the dialog and choose **Script or add-in from device**.
+4. Open the extracted `BatchComponentSTLExport` folder, select **`BatchComponentSTLExport.py`**, and click **Open**.
+5. Find **Batch Component STL Export** in the list and turn on its **Running** switch if it is off. To narrow the list, select **Add-ins** under **Type** and **From device** under **Source**.
+6. Optionally, check **Run on Startup** to load the add-in whenever Fusion starts.
+
+Keep the extracted folder in place. This completes the manual installation. You can skip the bundle instructions below.
+
+### Option 2 — Install the bundle
+
+Download [BatchComponentSTLExport_v1.2.1_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.1/BatchComponentSTLExport_v1.2.1_bundle.zip). Extract it into a folder named `BatchComponentSTLExport.bundle` so that `PackageContents.xml` and `Contents` are directly inside that folder.
+
+#### Windows
+
+1. Copy the entire `BatchComponentSTLExport.bundle` folder.
+2. In File Explorer, enter the following path in the address bar:
 
 ```text
 %APPDATA%\Autodesk\ApplicationPlugins
 ```
 
-5. Paste `BatchComponentSTLExport.bundle` into the `ApplicationPlugins` folder.
-6. Restart Autodesk Fusion.
+3. Paste `BatchComponentSTLExport.bundle` into the `ApplicationPlugins` folder.
+4. Restart Autodesk Fusion.
 
-### macOS — Autodesk Website / Web Install
+#### macOS — Autodesk Website / Web Install
 
-1. Download the latest release ZIP package from the GitHub Releases section.
-2. Extract the ZIP package.
-3. Open Finder.
-4. Press **Command + Shift + G** to open **Go to Folder**.
-5. Enter the following path:
+1. Open Finder.
+2. Press **Command + Shift + G** to open **Go to Folder**.
+3. Enter the following path:
 
 ```text
 ~/Library/Application Support/Autodesk/ApplicationPlugins
 ```
 
-6. Copy the entire `BatchComponentSTLExport.bundle` folder into `ApplicationPlugins`.
-7. Restart Autodesk Fusion.
+4. Copy the entire `BatchComponentSTLExport.bundle` folder into `ApplicationPlugins`.
+5. Restart Autodesk Fusion.
 
 If the `ApplicationPlugins` folder does not exist, create it at the path above.
 
-### macOS — Mac App Store (MAS) Build
+#### macOS — Mac App Store (MAS) Build
 
 For a Fusion installation running in the Mac App Store sandbox, use the sandbox-specific location instead:
 
@@ -142,7 +153,7 @@ Use Finder's **Go to Folder** command (**Command + Shift + G**) to open this loc
 
 **Important:** Use the path that matches the way Autodesk Fusion is installed on your Mac. The regular web installation and the Mac App Store sandbox use different locations.
 
-### Launch the Add-In
+#### Launch the Add-In
 
 1. Restart Autodesk Fusion after copying the bundle.
 2. Open **Scripts and Add-Ins** using `Shift + S`, or open it from the **Utilities** workspace.
@@ -152,7 +163,7 @@ Use Finder's **Go to Folder** command (**Command + Shift + G**) to open this loc
 
 The `.bundle` package includes `PackageContents.xml`, the add-in manifests, the Python program, icons, and supporting resources.
 
-### macOS Installation Notes
+#### macOS Installation Notes
 
 - The macOS `Library` folder is normally hidden in Finder. **Command + Shift + G** lets you enter the full path directly.
 - Copy the `.bundle` folder itself. Do not rename it or move only its internal `Contents` folder.
