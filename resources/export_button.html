@@ -53,16 +53,28 @@
     (function () {
       const button = document.getElementById('exportButton');
       let busy = false;
+      let request = 0;
       function resetButton() {
+        ++request;
         busy = false;
         button.disabled = false;
         button.textContent = 'Export Selected';
       }
+      window.fusionJavaScriptHandler = {
+        handle: function (action) {
+          if (action === 'reset_export') resetButton();
+          return 'OK';
+        }
+      };
       button.addEventListener('click', function () {
         if (busy) return;
+        const current = ++request;
+        function finish() {
+          if (current === request) resetButton();
+        }
         if (typeof adsk === 'undefined' || typeof adsk.fusionSendData !== 'function') {
           button.textContent = 'Fusion connection unavailable';
-          window.setTimeout(resetButton, 1600);
+          window.setTimeout(finish, 1600);
           return;
         }
         busy = true;
@@ -71,18 +83,15 @@
         try {
           const response = adsk.fusionSendData('export_selected', '');
           if (response && typeof response.then === 'function') {
-            response.then(resetButton).catch(resetButton);
+            response.then(finish, finish);
           } else {
-            resetButton();
+            finish();
           }
         } catch (error) {
-          resetButton();
+          finish();
         }
       });
     })();
-    window.fusionJavaScriptHandler = {
-      handle: function () { return 'OK'; }
-    };
   </script>
 </body>
 </html>

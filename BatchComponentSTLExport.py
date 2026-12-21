@@ -1,4 +1,4 @@
-# Batch Component STL Export 1.2.1
+# Batch Component STL Export 1.2.2
 import adsk.core
 import adsk.fusion
 import os
@@ -321,21 +321,21 @@ def _child_occurrences(occ):
     return [children.item(i) for i in range(children.count)]
 
 
-def _resolve_visible_export_targets(selected_roots):
-    """Expand selected assemblies to visible leaf occurrences only.
+def _has_visible_geometry(occ):
+    """Check direct bodies in assembly context, without counting child geometry."""
+    return (any(body.isVisible and body.isSolid for body in occ.bRepBodies)
+            or any(body.isVisible for body in getattr(occ, 'meshBodies', ())))
 
-    A selected occurrence with children is treated as a hierarchy container and is
-    not itself exported. Only visible descendant leaf occurrences become STL targets.
-    If a selected ancestor is hidden, its entire branch is skipped without inspecting
-    or exporting descendants, even if a child's own Browser light bulb is on.
-    """
+
+def _resolve_visible_export_targets(selected_roots):
+    """Stop at visible occurrences with geometry. Expand only empty containers."""
     targets = []
-    target_keys = set()
     visited = set()
     stats = {
         'selected_roots': len(selected_roots),
         'hidden_branches': 0,
         'container_occurrences': 0,
+        'empty_occurrences': 0,
         'uninspectable_branches': 0,
         'duplicate_occurrences': 0,
     }
@@ -357,6 +357,9 @@ def _resolve_visible_export_targets(selected_roots):
             return
 
         try:
+            if _has_visible_geometry(occ):
+                targets.append(occ)
+                return
             children = _child_occurrences(occ)
         except Exception:
             # Do not export the parent as a fallback: that could include hidden
@@ -364,16 +367,12 @@ def _resolve_visible_export_targets(selected_roots):
             stats['uninspectable_branches'] += 1
             return
 
-        valid_children = [child for child in children if child and child.isValid]
-        if valid_children:
+        if children:
             stats['container_occurrences'] += 1
-            for child in valid_children:
+            for child in children:
                 visit(child)
-            return
-
-        if key not in target_keys:
-            target_keys.add(key)
-            targets.append(occ)
+        else:
+            stats['empty_occurrences'] += 1
 
     for root in selected_roots:
         visit(root)
@@ -405,72 +404,64 @@ def _preview_filenames(occurrences, selection_count, custom_filename, suffix_val
     return names
 
 
-def _update_file_list_preview(inputs):
-    """Refresh the panel's file list from the current visible Occurrence targets."""
+def _refresh_export_controls(inputs, reset_name=False):
+    """Use the same resolved targets for renaming, preview and native button state."""
     selection = inputs.itemById('components')
-    output_inputs = inputs.itemById('output').children
-    preview = output_inputs.itemById('file_list_preview')
-    filename_input = output_inputs.itemById('custom_filename')
-    suffix_input = output_inputs.itemById('filename_suffix')
-
-    roots = _selected_occurrences(selection)
-    targets, _stats = _resolve_visible_export_targets(roots)
-    names = _preview_filenames(
-        targets,
-        selection.selectionCount,
-        filename_input.value,
-        suffix_input.value,
-    )
-
-    # Plain text only: one final STL filename per line, with no count, bullets,
-    # HTML tags, or status messages. TextBoxCommandInput automatically shows a
-    # vertical scrollbar when the content exceeds its configured numRows.
-    preview.text = '\n'.join(names) if names else ''
-
-
-def _update_filename_controls(inputs, reset_name=False):
-    """Enable full filename editing only when one selected root resolves to one visible leaf."""
-    selection = inputs.itemById('components')
-    output_inputs = inputs.itemById('output').children
-    filename_input = output_inputs.itemById('custom_filename')
-    count = selection.selectionCount
-
-    roots = _selected_occurrences(selection)
-    targets, _stats = _resolve_visible_export_targets(roots)
-    can_customize = count == 1 and len(targets) == 1
-    filename_input.isEnabled = can_customize
-
-    if can_customize:
-        target_name = targets[0].component.name
-        if reset_name or not filename_input.value.strip():
-            filename_input.value = target_name
-
-    _update_file_list_preview(inputs)
+    output = inputs.itemById('output').children
+    button = output.itemById('export_button')
+    valid = False
+    try:
+        targets, _ = _resolve_visible_export_targets(_selected_occurrences(selection))
+        count = selection.selectionCount
+        filename = output.itemById('custom_filename')
+        can_customize = count == 1 and len(targets) == 1
+        if can_customize and not filename.isEnabled:
+            reset_name = True
+        if filename.isEnabled != can_customize:
+            filename.isEnabled = can_customize
+        if can_customize and reset_name:
+            filename.value = targets[0].component.name
+        names = _preview_filenames(targets, count, filename.value,
+                                   output.itemById('filename_suffix').value)
+        preview = output.itemById('file_list_preview')
+        text = '\n'.join(names)
+        if preview.text != text:
+            preview.text = text
+        if targets and _refinement(inputs) == 'Custom':
+            try:
+                _custom_values(inputs)
+            except ValueError:
+                return False
+        valid = bool(targets)
+        return valid
+    finally:
+        if button.isEnabled != valid:
+            button.isEnabled = valid
 
 
 class _Changed(adsk.core.InputChangedEventHandler):
-    def __init__(self, command):
+    def __init__(self, command, exporter):
         super().__init__()
         self.command = command
+        self.exporter = exporter
         self.updating = False
 
     def notify(self, args):
-        if self.updating or args.input.id not in ('refinement', 'components', 'custom_filename', 'filename_suffix'):
+        key = args.input.id
+        if self.updating or key not in ('refinement', 'components', 'custom_filename', 'filename_suffix', *CUSTOM_FIELDS):
             return
         try:
             inputs = self.command.commandInputs
             self.updating = True
-            if args.input.id == 'components':
-                # Keep Occurrence-based selection/export unchanged. Update the
-                # single-file rename control and the live filename preview.
-                _update_filename_controls(inputs, reset_name=True)
-                if _refinement(inputs) != 'Custom':
-                    _show_refinement(inputs, _refinement(inputs))
-                return
-            if args.input.id == 'refinement':
+            if key == 'refinement' or (key == 'components' and _refinement(inputs) != 'Custom'):
                 _show_refinement(inputs, _refinement(inputs))
-                return
-            _update_file_list_preview(inputs)
+            _refresh_export_controls(inputs, reset_name=key == 'components')
+            if key == 'components' and not self.exporter.busy:
+                # Recover even if Fusion lost a previous HTML promise response.
+                try:
+                    inputs.itemById('output').children.itemById('export_button').sendInfoToHTML('reset_export', '')
+                except Exception:
+                    pass  # Browser may still be loading.
         except Exception:
             _show_error(traceback.format_exc())
         finally:
@@ -484,30 +475,8 @@ class _Validate(adsk.core.ValidateInputsEventHandler):
 
     def notify(self, args):
         try:
-            inputs = self.command.commandInputs
-            # Keep the filename preview aligned with the latest visibility state
-            # whenever Fusion revalidates the command inputs.
-            _update_file_list_preview(inputs)
-            selection = inputs.itemById('components')
-            roots = _selected_occurrences(selection)
-            visible_targets, _visibility_stats = _resolve_visible_export_targets(roots)
-            valid = len(visible_targets) > 0
-            if valid and _refinement(inputs) == 'Custom':
-                _custom_values(inputs)
-            output_inputs = inputs.itemById('output').children
-            export_button = output_inputs.itemById('export_button')
-            if export_button:
-                export_button.isEnabled = valid
-            args.areInputsValid = valid
+            args.areInputsValid = _refresh_export_controls(self.command.commandInputs)
         except Exception:
-            try:
-                inputs = self.command.commandInputs
-                output_inputs = inputs.itemById('output').children
-                export_button = output_inputs.itemById('export_button')
-                if export_button:
-                    export_button.isEnabled = False
-            except Exception:
-                pass
             args.areInputsValid = False
 
 
@@ -537,15 +506,14 @@ def _perform_export(command):
         _show_error('Select at least one component occurrence in the Browser or graphics window.')
         return False
 
-    # Visibility-aware expansion: selected parent assemblies are containers;
-    # only visible descendant leaf occurrences are exported as separate STL files.
     occurrences, visibility_stats = _resolve_visible_export_targets(selected_roots)
     if not occurrences:
         message = (
-            'No visible component instances are available for export.\n\n'
+            'No visible solid or mesh bodies were found. Sketches cannot be exported as STL.\n\n'
             f'Selected occurrences: {len(selected_roots)}\n'
             f'Hidden branches skipped: {visibility_stats["hidden_branches"]}\n'
-            f'Parent containers inspected: {visibility_stats["container_occurrences"]}\n'
+            f'Empty or sketch-only leaves skipped: {visibility_stats["empty_occurrences"]}\n'
+            f'Parent containers expanded: {visibility_stats["container_occurrences"]}\n'
             f'Uninspectable branches skipped: {visibility_stats["uninspectable_branches"]}\n\n'
             'A hidden selected parent suppresses its entire descendant branch, even when a child light bulb is on.'
         )
@@ -560,7 +528,7 @@ def _perform_export(command):
     open_after_export = output_inputs.itemById('open_folder_after_export').value
 
     # Full filename override is available only when the user selected exactly one
-    # occurrence and that selection resolves to exactly one visible leaf target.
+    # occurrence and that selection resolves to exactly one export target.
     custom_filename = None
     if selected.selectionCount == 1 and len(occurrences) == 1:
         custom_filename = output_inputs.itemById('custom_filename').value.strip() or occurrences[0].component.name
@@ -597,6 +565,7 @@ def _perform_export(command):
              f'Failed: {len(failures)}',
              f'Selected occurrences: {len(selected_roots)}',
              f'Parent containers expanded: {visibility_stats["container_occurrences"]}',
+             f'Empty or sketch-only leaves skipped: {visibility_stats["empty_occurrences"]}',
              f'Hidden branches skipped: {visibility_stats["hidden_branches"]}',
              f'Uninspectable branches skipped: {visibility_stats["uninspectable_branches"]}',
              '', 'Folder: ' + folder]
@@ -607,7 +576,7 @@ def _perform_export(command):
             lines.append('Additional failures: ' + str(len(failures) - 8))
         try:
             with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', prefix='BatchSTL_report_', suffix='.txt', dir=folder, delete=False) as report:
-                report.write('\n'.join(lines[:4] + ['', 'SUCCESS'] +
+                report.write('\n'.join(lines[:7] + ['', 'SUCCESS'] +
                     [f'{a} -> {b} ({c} triangles)' for a, b, c in successes] +
                     ['', 'FAILED'] + [f'{a}: {b}' for a, b in failures]))
                 report_path = report.name
@@ -615,9 +584,6 @@ def _perform_export(command):
         except OSError as exc:
             lines.extend(['', 'Could not write report: ' + str(exc)])
 
-    # Refresh the preview against the just-used destination so the next export
-    # immediately shows collision-safe names (_002, _003, etc.) for existing files.
-    _update_file_list_preview(inputs)
     UI.messageBox('\n'.join(lines), CMD_NAME)
 
     # Open the folder only after the result dialog is dismissed, and only if at
@@ -627,7 +593,7 @@ def _perform_export(command):
             _open_output_folder(folder)
         except Exception as exc:
             _show_error('STL files were exported, but the output folder could not be opened:\n' + str(exc))
-    return True
+    return bool(successes)
 
 
 class _HTMLExport(adsk.core.HTMLEventHandler):
@@ -638,8 +604,10 @@ class _HTMLExport(adsk.core.HTMLEventHandler):
 
     def notify(self, args):
         if self.busy:
+            args.returnData = 'BUSY'
             return
         html_args = None
+        started = False
         try:
             html_args = adsk.core.HTMLEventArgs.cast(args)
             if html_args.action != 'export_selected':
@@ -648,9 +616,10 @@ class _HTMLExport(adsk.core.HTMLEventHandler):
             if browser_input and browser_input.id != 'export_button':
                 return
             self.busy = True
+            started = True
             result = _perform_export(self.command)
             # A non-empty response is required by Fusion's HTML bridge.
-            html_args.returnData = 'OK' if result else 'CANCELLED'
+            html_args.returnData = 'OK' if result else 'NO_EXPORT'
         except Exception:
             if html_args:
                 try:
@@ -659,7 +628,14 @@ class _HTMLExport(adsk.core.HTMLEventHandler):
                     pass
             _show_error(traceback.format_exc())
         finally:
-            self.busy = False
+            if started:
+                self.busy = False
+                try:
+                    _refresh_export_controls(self.command.commandInputs)
+                except Exception:
+                    # The command may have closed while the folder dialog was open.
+                    if self.command.isValid:
+                        APP.log(traceback.format_exc())
 
 
 class _Destroy(adsk.core.CommandEventHandler):
@@ -684,7 +660,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             cmd.cancelButtonText = 'Close'
             cmd.isExecutedWhenPreEmpted = False
             inputs = cmd.commandInputs
-            selection = inputs.addSelectionInput('components', 'Components', 'Select component instances in the Browser or graphics window (not Bodies). Only visible leaf instances are exported.')
+            selection = inputs.addSelectionInput('components', 'Components', 'Select component instances in the Browser or graphics window (not Bodies). Select visible components with solid or mesh bodies, or assemblies containing them.')
             selection.addSelectionFilter('Occurrences')
             selection.setSelectionLimits(1, 0)
             # Current selections are used by default in Fusion. Leave that default.
@@ -735,11 +711,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             export_button = output.children.addBrowserCommandInput(
                 'export_button', '', html_path, 42, 42)
             export_button.isFullWidth = True
-            initial_roots = _selected_occurrences(selection)
-            initial_targets, _initial_visibility_stats = _resolve_visible_export_targets(initial_roots)
-            export_button.isEnabled = len(initial_targets) > 0
-
-            _update_filename_controls(inputs, reset_name=True)
+            _refresh_export_controls(inputs, reset_name=True)
 
             # Keep the v1.2.0 control hierarchy and 42px HTML button unchanged.
             # Request a tall dialog based on the active graphics viewport so the
@@ -759,7 +731,8 @@ class _Created(adsk.core.CommandCreatedEventHandler):
                 cmd.setDialogInitialSize(400, dialog_height)
 
             key = id(cmd)
-            handlers = [_Changed(cmd), _Validate(cmd), _HTMLExport(cmd), _Destroy(key)]
+            exporter = _HTMLExport(cmd)
+            handlers = [_Changed(cmd, exporter), _Validate(cmd), exporter, _Destroy(key)]
             _sessions[key] = handlers
             cmd.inputChanged.add(handlers[0])
             cmd.validateInputs.add(handlers[1])

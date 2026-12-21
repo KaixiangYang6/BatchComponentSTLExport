@@ -2,10 +2,10 @@
 
 **A batch STL export add-in for Autodesk Fusion**
 
-**Version:** 1.2.1  
+**Version:** 1.2.2<br>
 **Original Author:** Kai  
 **Original Development Date:** December 14, 2026  
-**Latest Update:** December 15, 2026
+**Latest Update:** December 21, 2026
 
 ---
 
@@ -32,7 +32,8 @@ The add-in is designed to integrate naturally into existing Fusion modeling and 
 
 - Automatically filter out hidden component occurrences.
 - Recursively evaluate nested component visibility.
-- Export only eligible visible child components when a parent assembly is selected.
+- If a component has its own visible solid or mesh bodies, export that occurrence as one STL. Its children are not exported separately unless you select them explicitly.
+- If it has no visible bodies of its own, check its visible children recursively. Skip empty components and components that contain only sketches.
 - If a parent component is hidden, its entire component branch is excluded, even if individual child visibility settings are enabled.
 - Prevent unintended exports of hidden geometry.
 
@@ -101,7 +102,7 @@ Choose **one** installation method. You can load the add-in directly from the ma
 
 ### Option 1 — Load from your device (Windows and macOS)
 
-1. Download [BatchComponentSTLExport_v1.2.1_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.1/BatchComponentSTLExport_v1.2.1_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
+1. Download [BatchComponentSTLExport_v1.2.2_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.2/BatchComponentSTLExport_v1.2.2_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
 2. In Autodesk Fusion (Fusion 360), press `Shift + S` to open **Scripts and Add-Ins**.
 3. Click the arrow next to **+** at the top of the dialog and choose **Script or add-in from device**.
 4. Open the extracted `BatchComponentSTLExport` folder, select **`BatchComponentSTLExport.py`**, and click **Open**.
@@ -112,7 +113,7 @@ Keep the extracted folder in place. This completes the manual installation. You 
 
 ### Option 2 — Install the bundle
 
-Download [BatchComponentSTLExport_v1.2.1_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.1/BatchComponentSTLExport_v1.2.1_bundle.zip). Extract it into a folder named `BatchComponentSTLExport.bundle` so that `PackageContents.xml` and `Contents` are directly inside that folder.
+Download [BatchComponentSTLExport_v1.2.2_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.2/BatchComponentSTLExport_v1.2.2_bundle.zip). Extract the ZIP. It already contains the `BatchComponentSTLExport.bundle` folder with `PackageContents.xml` and `Contents` directly inside it. Copy this folder as is, without creating another `.bundle` folder.
 
 #### Windows
 
@@ -266,6 +267,12 @@ When reporting an issue, please include:
 The developer will respond as soon as possible.
 
 ## Version History
+
+### v1.2.2 — December 21, 2026
+
+- Export a component with visible solid or mesh bodies even when it contains sketch-only children. Assemblies without visible bodies of their own still expand into eligible children.
+- Skip empty and sketch-only components in the filename preview and STL export.
+- Refresh **Export Selected** after a failed or cancelled export and when the selection changes.
 
 ### v1.2.1 — December 15, 2026
 

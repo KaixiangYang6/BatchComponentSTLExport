@@ -1,0 +1,89 @@
+"""Regression checks that run without a Fusion installation."""
+import runpy
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as Obj
+from unittest.mock import Mock, patch
+
+
+def occurrence(name, *children, solid=False, visible=True):
+    return Obj(fullPathName=name, component=Obj(name=name), isValid=True,
+               isVisible=visible, meshBodies=[],
+               bRepBodies=[Obj(isVisible=True, isSolid=True)] if solid else [],
+               childOccurrences=Obj(count=len(children), item=children.__getitem__))
+
+
+class ExportTests(unittest.TestCase):
+    def setUp(self):
+        cast = Obj(cast=lambda value: value)
+        core = Obj(HTMLEventArgs=cast, DialogResults=Obj(DialogOK=1))
+        for event in ('InputChanged', 'ValidateInputs', 'HTML', 'Command', 'CommandCreated'):
+            setattr(core, event + 'EventHandler', object)
+        fusion = Obj(Occurrence=cast, Design=cast, DistanceUnits=Obj(MillimeterDistanceUnits=1))
+        with patch.dict(sys.modules, {'adsk': Obj(core=core, fusion=fusion),
+                                      'adsk.core': core, 'adsk.fusion': fusion}):
+            module = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'BatchComponentSTLExport.py'))
+        self.resolve = module['_resolve_visible_export_targets']
+        self.env = self.resolve.__globals__
+        self.logo = occurrence('Logo')
+        self.frame = occurrence('Frame', self.logo, solid=True)
+
+    def test_body_takes_priority_regardless_of_logo_visibility(self):
+        for self.logo.isVisible in (True, False):
+            self.assertEqual(self.resolve([self.frame])[0], [self.frame])
+            self.assertEqual(self.resolve([self.logo])[0], [])
+
+    def test_recursive_visibility_and_duplicate_selections(self):
+        mesh = occurrence('Mesh')
+        mesh.meshBodies.append(Obj(isVisible=True))
+        group = occurrence('Group', self.frame, self.logo, mesh, solid=True)
+        group.bRepBodies[0].isVisible = False
+        hidden = occurrence('Hidden', occurrence('Part', solid=True), visible=False)
+        targets, stats = self.resolve([group, hidden, self.frame])
+        self.assertEqual(targets, [self.frame, mesh])
+        self.assertEqual(stats['empty_occurrences'], 1)
+        self.assertEqual(stats['hidden_branches'], 1)
+
+    def test_failure_cancel_reselect_retry(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        dialog = Obj(folder=temp.name, showDialog=Mock(side_effect=[1, 0, RuntimeError('dialog'), 1]))
+        export = Mock(side_effect=[RuntimeError('invalid geometry'), ('Frame.stl', 100)])
+        self.env.update(APP=Obj(activeProduct=Obj(exportManager=object())),
+                        UI=Obj(createFolderDialog=lambda: dialog, messageBox=Mock()),
+                        export_one=export, _show_refinement=Mock())
+        button = Obj(id='export_button', isEnabled=False, sendInfoToHTML=Mock())
+        preview = Obj(text='')
+        fields = dict(refinement=Obj(selectedItem=Obj(name='Medium')))
+        output = dict(export_button=button, file_list_preview=preview,
+                      custom_filename=Obj(isEnabled=False, value=''),
+                      filename_suffix=Obj(value=''), open_folder_after_export=Obj(value=False))
+        selection = Obj(id='components', selectionCount=1, selection=lambda i: Obj(entity=selected))
+        inputs = dict(components=selection, output=Obj(children=Obj(itemById=output.get)),
+                      unit_type=Obj(selectedItem=Obj(name='Millimeter')),
+                      refinement_settings=Obj(children=Obj(itemById=fields.get)))
+        cmd = Obj(commandInputs=Obj(itemById=inputs.get), isValid=True)
+        handler = self.env['_HTMLExport'](cmd)
+        changed = self.env['_Changed'](cmd, handler)
+        selected = self.frame
+        changed.notify(Obj(input=selection))
+        for result in ('NO_EXPORT', 'NO_EXPORT', 'ERROR', 'OK'):
+            args = Obj(action='export_selected', browserCommandInput=button)
+            button.isEnabled = False
+            handler.notify(args)
+            self.assertEqual(args.returnData, result)
+            self.assertFalse(handler.busy)
+            self.assertTrue(button.isEnabled)
+            selected = self.logo
+            changed.notify(Obj(input=selection))
+            self.assertFalse(button.isEnabled)
+            self.assertEqual(preview.text, '')
+            selected = self.frame
+            changed.notify(Obj(input=selection))
+            self.assertTrue(button.isEnabled)
+            self.assertEqual(preview.text, 'Frame.stl')
+            button.sendInfoToHTML.assert_called_with('reset_export', '')
+        self.assertEqual(export.call_count, 2)
+        self.assertEqual(len(list(Path(temp.name).glob('BatchSTL_report_*.txt'))), 1)
