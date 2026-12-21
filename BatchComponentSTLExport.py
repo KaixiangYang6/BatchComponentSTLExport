@@ -1,4 +1,4 @@
-# Batch Component STL Export 1.2.2
+# Batch Component STL Export 1.2.3
 import adsk.core
 import adsk.fusion
 import os
@@ -21,6 +21,7 @@ _handlers = []
 _sessions = {}
 _last_folder = ''
 DEFAULT_REFINEMENT = 'Medium'
+PANEL_HEIGHT_RATIO = 0.96  # Fraction of Fusion's current drawing viewport.
 UNIT_ENUM_NAMES = {
     'Centimeter': 'CentimeterDistanceUnits',
     'Millimeter': 'MillimeterDistanceUnits',
@@ -448,11 +449,14 @@ class _Changed(adsk.core.InputChangedEventHandler):
 
     def notify(self, args):
         key = args.input.id
-        if self.updating or key not in ('refinement', 'components', 'custom_filename', 'filename_suffix', *CUSTOM_FIELDS):
+        if self.updating or key not in ('refinement_settings', 'output', 'refinement', 'components', 'custom_filename', 'filename_suffix', *CUSTOM_FIELDS):
             return
         try:
             inputs = self.command.commandInputs
             self.updating = True
+            if key in ('refinement_settings', 'output'):
+                _apply_panel_layout(self.command)
+                return
             if key == 'refinement' or (key == 'components' and _refinement(inputs) != 'Custom'):
                 _show_refinement(inputs, _refinement(inputs))
             _refresh_export_controls(inputs, reset_name=key == 'components')
@@ -647,6 +651,61 @@ class _Destroy(adsk.core.CommandEventHandler):
         _sessions.pop(self.key, None)
 
 
+def _panel_layout(viewport_height, expanded=False):
+    """Budget for controls and preview rows. Let Fusion measure the native height."""
+    if viewport_height <= 0:
+        return 0, 3, True
+    limit = round(viewport_height * PANEL_HEIGHT_RATIO)
+    # Fusion can restore the top edge below the ViewCube on expansion.
+    budget = min(limit, round(viewport_height * 0.78))
+    # Estimates include the title, footer, action button and native row padding.
+    fixed = 420 + (190 if expanded else 0)
+    show_notice = budget >= fixed + 22
+    if not show_notice:
+        fixed -= 36
+    rows = max(1, min(9, (budget - fixed) // 22))
+    return limit, rows, show_notice
+
+
+def _apply_panel_layout(command, initial=False):
+    try:
+        viewport_height = APP.activeViewport.height
+    except Exception:
+        viewport_height = 0
+    inputs = command.commandInputs
+    group = inputs.itemById('refinement_settings')
+    if initial:
+        group.isExpanded = False
+    limit, rows, show_notice = _panel_layout(viewport_height, group.isExpanded)
+    output = inputs.itemById('output')
+    preview = output.children.itemById('file_list_preview')
+    notice = output.children.itemById('overwrite_notice')
+    if notice.isVisible != show_notice:
+        notice.isVisible = show_notice
+    if preview.numRows != rows:
+        preview.numRows = rows
+    # For very small windows even one row may not fit. Cap and allow scrolling.
+    minimum = 406 + (190 if group.isExpanded else 0)
+    height = limit if output.isExpanded and 0 < limit < minimum else 0
+    if not command.setDialogSize(400, height) and limit:
+        command.setDialogSize(400, limit)
+
+
+class _FirstActivation(adsk.core.CommandEventHandler):
+    """Reapply after Fusion restores saved dimensions, but respect later manual resizing."""
+    def __init__(self):
+        super().__init__()
+        self.applied = False
+
+    def notify(self, args):
+        if not self.applied:
+            self.applied = True
+            try:
+                _apply_panel_layout(args.command, initial=True)
+            except Exception:
+                APP.log(traceback.format_exc())
+
+
 class _Created(adsk.core.CommandCreatedEventHandler):
     def __init__(self):
         super().__init__()
@@ -671,7 +730,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             for unit_name in ('Centimeter', 'Millimeter', 'Meter', 'Inch', 'Foot'):
                 unit_dropdown.listItems.add(unit_name, unit_name == default_unit, '')
             group = inputs.addGroupCommandInput('refinement_settings', 'Refinement Settings')
-            group.isExpanded = True
+            group.isExpanded = False
             fields = group.children
             dropdown = fields.addDropDownCommandInput('refinement', 'Refinement', adsk.core.DropDownStyles.TextListDropDownStyle)
             for name in ('High', 'Medium', 'Low', 'Custom'):
@@ -696,7 +755,6 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             file_list = output.children.addTextBoxCommandInput(
                 'file_list_preview', 'Files to be exported', '', 9, True)
             file_list.isFullWidth = True
-            file_list.numRows = 9
             overwrite_notice = output.children.addTextBoxCommandInput(
                 'overwrite_notice', '', 'Existing files are never overwritten.', 1, True)
             overwrite_notice.isFullWidth = True
@@ -709,35 +767,25 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             html_path = Path(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                           'resources', 'export_button.html')).resolve().as_uri()
             export_button = output.children.addBrowserCommandInput(
-                'export_button', '', html_path, 42, 42)
+                'export_button', '', html_path, 50, 50)
             export_button.isFullWidth = True
+            export_button.tooltip = 'Export selected components. Existing files are never overwritten.'
             _refresh_export_controls(inputs, reset_name=True)
 
-            # Keep the v1.2.0 control hierarchy and 42px HTML button unchanged.
-            # Request a tall dialog based on the active graphics viewport so the
-            # full input stack, including Export Selected, is visible without scrolling.
-            # setDialogSize overrides a shorter size remembered from earlier runs.
             try:
-                viewport = APP.activeViewport
-                viewport_height = int(viewport.height) if viewport and viewport.height else 0
+                _apply_panel_layout(cmd, initial=True)
             except Exception:
-                viewport_height = 0
-
-            # Leave a small margin for Fusion's window chrome. If no viewport is
-            # available, use a tall desktop-friendly fallback.
-            dialog_height = max(480, viewport_height - 40) if viewport_height else 900
-            if not cmd.setDialogSize(400, dialog_height):
-                # Fallback for Fusion builds where setDialogSize is unavailable.
-                cmd.setDialogInitialSize(400, dialog_height)
+                APP.log(traceback.format_exc())
 
             key = id(cmd)
             exporter = _HTMLExport(cmd)
-            handlers = [_Changed(cmd, exporter), _Validate(cmd), exporter, _Destroy(key)]
+            handlers = [_Changed(cmd, exporter), _Validate(cmd), exporter, _Destroy(key), _FirstActivation()]
             _sessions[key] = handlers
             cmd.inputChanged.add(handlers[0])
             cmd.validateInputs.add(handlers[1])
             cmd.incomingFromHTML.add(handlers[2])
             cmd.destroy.add(handlers[3])
+            cmd.activate.add(handlers[4])
         except Exception:
             _show_error(traceback.format_exc())
 

@@ -2,10 +2,10 @@
 
 **A batch STL export add-in for Autodesk Fusion**
 
-**Version:** 1.2.2<br>
+**Version:** 1.2.3<br>
 **Original Author:** Kai  
 **Original Development Date:** December 14, 2026  
-**Latest Update:** December 21, 2026
+**Latest Update:** December 22, 2026
 
 ---
 
@@ -70,14 +70,11 @@ The add-in is designed to integrate naturally into existing Fusion modeling and 
 - Optionally open the destination folder after export.
 - Canceling the folder selection returns to the add-in interface without losing the current settings.
 
-### 7. Optimized User Interface
+### 7. Command Panel
 
-- Simplified command interface with unnecessary display elements removed.
-- Compact refinement preset information display.
-- Expanded filename preview area.
-- Dynamically calculated initial command panel height based on the active graphics viewport.
-- Improved vertical space utilization to reduce unnecessary scrolling.
-- Dedicated Export Selected button at the bottom of the command interface.
+- The panel resizes to fit its contents as you expand or collapse sections.
+- **Refinement Settings** starts collapsed. Expand it to inspect or change the mesh settings.
+- The preview adjusts its row count to the available space to keep **Export Selected** in view at the bottom of the panel.
 
 ## Workflow
 
@@ -85,7 +82,7 @@ Batch Component STL Export integrates directly into the existing Autodesk Fusion
 
 1. Complete your 3D model in Fusion.
 2. Select multiple visible component occurrences in the graphics viewport or Browser.
-3. Configure the STL format, output units, and mesh refinement settings.
+3. Choose the output units. To change the default **Medium** mesh quality, expand **Refinement Settings**.
 4. Customize the filename or batch filename suffix.
 5. Review the automatically generated filename preview.
 6. Click **Export Selected**.
@@ -102,7 +99,7 @@ Choose **one** installation method. You can load the add-in directly from the ma
 
 ### Option 1 — Load from your device (Windows and macOS)
 
-1. Download [BatchComponentSTLExport_v1.2.2_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.2/BatchComponentSTLExport_v1.2.2_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
+1. Download [BatchComponentSTLExport_v1.2.3_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.3/BatchComponentSTLExport_v1.2.3_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
 2. In Autodesk Fusion (Fusion 360), press `Shift + S` to open **Scripts and Add-Ins**.
 3. Click the arrow next to **+** at the top of the dialog and choose **Script or add-in from device**.
 4. Open the extracted `BatchComponentSTLExport` folder, select **`BatchComponentSTLExport.py`**, and click **Open**.
@@ -113,7 +110,7 @@ Keep the extracted folder in place. This completes the manual installation. You 
 
 ### Option 2 — Install the bundle
 
-Download [BatchComponentSTLExport_v1.2.2_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.2/BatchComponentSTLExport_v1.2.2_bundle.zip). Extract the ZIP. It already contains the `BatchComponentSTLExport.bundle` folder with `PackageContents.xml` and `Contents` directly inside it. Copy this folder as is, without creating another `.bundle` folder.
+Download [BatchComponentSTLExport_v1.2.3_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.3/BatchComponentSTLExport_v1.2.3_bundle.zip). Extract the ZIP. It already contains the `BatchComponentSTLExport.bundle` folder with `PackageContents.xml` and `Contents` directly inside it. Copy this folder as is, without creating another `.bundle` folder.
 
 #### Windows
 
@@ -267,6 +264,12 @@ When reporting an issue, please include:
 The developer will respond as soon as possible.
 
 ## Version History
+
+### v1.2.3 — December 22, 2026
+
+- The panel now fits its contents when you open it or expand and collapse a section. This removes the large gap below **Export Selected**.
+- **Refinement Settings** starts collapsed with **Medium** selected. Expand it to change the mesh settings.
+- The filename preview shows up to nine rows and shortens when space is limited. Scroll inside the preview to see all filenames.
 
 ### v1.2.2 — December 21, 2026
 
