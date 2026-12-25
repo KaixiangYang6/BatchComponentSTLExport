@@ -1,11 +1,15 @@
 # Batch Component STL Export
 
+[简体中文使用说明](README.zh-CN.md)
+
+The add-in reads Fusion’s interface language at startup. Both Chinese language settings use Simplified Chinese. All other languages use English. Restart Fusion after changing its language.
+
 **A batch STL export add-in for Autodesk Fusion**
 
-**Version:** 1.2.3<br>
+**Version:** 1.2.4<br>
 **Original Author:** Kai  
 **Original Development Date:** December 14, 2026  
-**Latest Update:** December 22, 2026
+**Latest Update:** December 25, 2026
 
 ---
 
@@ -99,7 +103,7 @@ Choose **one** installation method. You can load the add-in directly from the ma
 
 ### Option 1 — Load from your device (Windows and macOS)
 
-1. Download [BatchComponentSTLExport_v1.2.3_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.3/BatchComponentSTLExport_v1.2.3_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
+1. Download [BatchComponentSTLExport_v1.2.4_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.4/BatchComponentSTLExport_v1.2.4_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
 2. In Autodesk Fusion (Fusion 360), press `Shift + S` to open **Scripts and Add-Ins**.
 3. Click the arrow next to **+** at the top of the dialog and choose **Script or add-in from device**.
 4. Open the extracted `BatchComponentSTLExport` folder, select **`BatchComponentSTLExport.py`**, and click **Open**.
@@ -110,7 +114,7 @@ Keep the extracted folder in place. This completes the manual installation. You 
 
 ### Option 2 — Install the bundle
 
-Download [BatchComponentSTLExport_v1.2.3_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.3/BatchComponentSTLExport_v1.2.3_bundle.zip). Extract the ZIP. It already contains the `BatchComponentSTLExport.bundle` folder with `PackageContents.xml` and `Contents` directly inside it. Copy this folder as is, without creating another `.bundle` folder.
+Download [BatchComponentSTLExport_v1.2.4_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.2.4/BatchComponentSTLExport_v1.2.4_bundle.zip). Extract the ZIP. It already contains the `BatchComponentSTLExport.bundle` folder with `PackageContents.xml` and `Contents` directly inside it. Copy this folder as is, without creating another `.bundle` folder.
 
 #### Windows
 
@@ -264,6 +268,12 @@ When reporting an issue, please include:
 The developer will respond as soon as possible.
 
 ## Version History
+
+### v1.2.4 — December 25, 2026
+
+- Follow the Fusion interface language when the add-in starts. Chinese locales use Simplified Chinese. Other locales use English.
+- Localize the export panel, button, folder prompt, results and failure reports. Keep component names, output filenames and STL settings unchanged.
+- Include a Simplified Chinese guide in both packages.
 
 ### v1.2.3 — December 22, 2026
 

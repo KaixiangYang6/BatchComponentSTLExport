@@ -30,6 +30,19 @@ class ExportTests(unittest.TestCase):
         self.logo = occurrence('Logo')
         self.frame = occurrence('Frame', self.logo, solid=True)
 
+    def test_language_and_option_keys(self):
+        self.env['adsk'].core.UserLanguages = Obj(ChinesePRCLanguage=11, ChineseTaiwanLanguage=12)
+        prefs = Obj(userLanguage=0)
+        app = Obj(preferences=Obj(generalPreferences=prefs))
+        for language, expected in [(11, True), (12, True), (3, False)]:
+            prefs.userLanguage = language
+            self.env['_chinese'] = self.env['_uses_chinese'](app)
+            tr = self.env['_tr']
+            self.assertEqual(tr('Components'), '部件' if expected else 'Components')
+            for key in (*self.env['UNIT_ENUM_NAMES'], 'Low', 'Medium', 'High', 'Custom'):
+                self.assertEqual(self.env['_option_key'](tr(key)), key)
+        self.assertFalse(self.env['_uses_chinese'](Obj()))
+
     def test_preview_budget(self):
         layout = self.env['_panel_layout']
         for viewport in (480, 600, 720, 800, 842, 1080, 1440, 1600, 1920, 2160):
@@ -94,6 +107,14 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(stats['hidden_branches'], 1)
 
     def test_failure_cancel_reselect_retry(self):
+        self.check_retry(False)
+
+    def test_chinese_report_and_retry(self):
+        self.check_retry(True)
+
+    def check_retry(self, chinese):
+        self.env['_chinese'] = chinese
+        tr = self.env['_tr']
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         dialog = Obj(folder=temp.name, showDialog=Mock(side_effect=[1, 0, RuntimeError('dialog'), 1]))
@@ -103,13 +124,13 @@ class ExportTests(unittest.TestCase):
                         export_one=export, _show_refinement=Mock())
         button = Obj(id='export_button', isEnabled=False, sendInfoToHTML=Mock())
         preview = Obj(text='')
-        fields = dict(refinement=Obj(selectedItem=Obj(name='Medium')))
+        fields = dict(refinement=Obj(selectedItem=Obj(name=tr('Medium'))))
         output = dict(export_button=button, file_list_preview=preview,
                       custom_filename=Obj(isEnabled=False, value=''),
                       filename_suffix=Obj(value=''), open_folder_after_export=Obj(value=False))
         selection = Obj(id='components', selectionCount=1, selection=lambda i: Obj(entity=selected))
         inputs = dict(components=selection, output=Obj(children=Obj(itemById=output.get)),
-                      unit_type=Obj(selectedItem=Obj(name='Millimeter')),
+                      unit_type=Obj(selectedItem=Obj(name=tr('Millimeter'))),
                       refinement_settings=Obj(children=Obj(itemById=fields.get)))
         cmd = Obj(commandInputs=Obj(itemById=inputs.get), isValid=True)
         handler = self.env['_HTMLExport'](cmd)
@@ -134,3 +155,6 @@ class ExportTests(unittest.TestCase):
             button.sendInfoToHTML.assert_called_with('reset_export', '')
         self.assertEqual(export.call_count, 2)
         self.assertEqual(len(list(Path(temp.name).glob('BatchSTL_report_*.txt'))), 1)
+        report = next(Path(temp.name).glob('BatchSTL_report_*.txt')).read_text(encoding='utf8')
+        self.assertIn('导出失败' if chinese else 'FAILED', report)
+        self.assertIn('Frame: invalid geometry', report)

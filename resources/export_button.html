@@ -52,13 +52,17 @@
   <script>
     (function () {
       const button = document.getElementById('exportButton');
+      const zh = window.location && window.location.hash === '#zh-CN';
+      const idle = zh ? '导出选中部件' : 'Export Selected';
+      if (zh) document.documentElement.lang = 'zh-CN';
+      button.textContent = idle;
       let busy = false;
       let request = 0;
       function resetButton() {
         ++request;
         busy = false;
         button.disabled = false;
-        button.textContent = 'Export Selected';
+        button.textContent = idle;
       }
       window.fusionJavaScriptHandler = {
         handle: function (action) {
@@ -73,13 +77,13 @@
           if (current === request) resetButton();
         }
         if (typeof adsk === 'undefined' || typeof adsk.fusionSendData !== 'function') {
-          button.textContent = 'Fusion connection unavailable';
+          button.textContent = zh ? '无法连接到 Fusion' : 'Fusion connection unavailable';
           window.setTimeout(finish, 1600);
           return;
         }
         busy = true;
         button.disabled = true;
-        button.textContent = 'Exporting...';
+        button.textContent = zh ? '正在导出…' : 'Exporting...';
         try {
           const response = adsk.fusionSendData('export_selected', '');
           if (response && typeof response.then === 'function') {

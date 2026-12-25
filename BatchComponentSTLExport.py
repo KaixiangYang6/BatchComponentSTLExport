@@ -1,4 +1,4 @@
-# Batch Component STL Export 1.2.3
+# Batch Component STL Export 1.2.4
 import adsk.core
 import adsk.fusion
 import os
@@ -30,6 +30,103 @@ UNIT_ENUM_NAMES = {
     'Foot': 'FootDistanceUnits',
 }
 CUSTOM_FIELDS = ('surface', 'normal', 'edge', 'ratio')
+
+
+_chinese = False
+_ZH = {
+    "Batch Component STL Export": "批量导出部件 STL",
+    "Close": "关闭",
+    "Components": "部件",
+    "Select component instances in the Browser or graphics window (not Bodies). Select visible components with solid or mesh bodies, or assemblies containing them.": "请在浏览器或绘图区选择包含可见实体或网格的部件或装配。请选中部件节点，不要直接选择实体。",
+    "Format": "格式",
+    "STL (Binary)": "STL（二进制）",
+    "Unit Type": "输出单位",
+    "Centimeter": "厘米",
+    "Millimeter": "毫米",
+    "Meter": "米",
+    "Inch": "英寸",
+    "Foot": "英尺",
+    "Refinement Settings": "网格精度设置",
+    "Refinement": "网格精度",
+    "High": "高",
+    "Medium": "中",
+    "Low": "低",
+    "Custom": "自定义",
+    "Surface Deviation (mm)": "曲面偏差（毫米）",
+    "Normal Deviation (deg)": "法线偏差（度）",
+    "Maximum Edge Length (mm)": "最大边长（毫米）",
+    "Aspect Ratio": "长宽比",
+    "Output": "输出",
+    "File Name": "文件名",
+    "Filename Suffix": "文件名后缀",
+    "Files to be exported": "待导出文件",
+    "Existing files are never overwritten.": "已有文件不会被覆盖。",
+    "Open output folder after export": "导出后打开文件夹",
+    "Enabled only when exactly one component occurrence is selected. Enter the complete file name without .stl; an optional .stl extension is accepted. The suffix is appended afterward.": "仅在选中一个部件且只导出一个文件时可编辑。可省略 .stl 扩展名，插件会自动添加下方设置的后缀。",
+    "Appended to the file name, for example RobotHead_V1.stl. Always available. Leave blank to omit the suffix.": "例如，输入 V1 会生成“机器人头部_V1.stl”。留空则不添加后缀。",
+    "Automatically open the selected output folder after at least one STL has been exported successfully.": "成功导出至少一个 STL 文件后，自动打开输出文件夹。",
+    "Export selected components. Existing files are never overwritten.": "导出选中的部件。遇到重名文件时自动编号。",
+    "Export selected components to independent local STL files.": "将选中的部件分别导出为本地 STL 文件。",
+    "Design > Utilities > Add-Ins toolbar panel was not found.": "在“设计 > 实用程序”中找不到附加模块工具栏。",
+    "Unavailable": "不可用",
+    "Native Fusion preset (read-only).": "Fusion 预设参数（只读）",
+    "Preset unavailable; select a component to retry.": "无法读取预设，请重新选择部件。",
+    "Custom: edit values in mm and degrees.": "自定义参数，长度用毫米，角度用度。",
+    "Incomplete STL header.": "STL 文件头不完整。",
+    "Empty or invalid binary STL.": "二进制 STL 文件为空或格式无效。",
+    "Fusion could not create STL export options.": "Fusion 无法创建 STL 导出选项。",
+    "This Fusion version does not expose STL unitType (May 2025 API). Update Fusion to guarantee millimeter output.": "当前 Fusion 版本不支持设置 STL 输出单位。请更新 Fusion 后再导出。",
+    "Fusion STL export returned False.": "Fusion 未能导出 STL 文件。",
+    "Unsupported STL unit type: ": "不支持的 STL 单位：",
+    "Open a Fusion Design first.": "请先打开 Fusion 设计文件。",
+    "Could not create export options.": "无法创建导出选项。",
+    "Non-finite preset value.": "预设参数包含无效数值。",
+    "Could not read Fusion preset: ": "无法读取 Fusion 预设：",
+    "Custom values must be positive finite numbers.": "自定义参数必须为有限正数。",
+    "Normal deviation must be <= 180 degrees; aspect ratio must be >= 1.": "法线偏差不能超过 180 度，长宽比不能小于 1。",
+    "Select at least one component occurrence in the Browser or graphics window.": "请在浏览器或绘图区至少选择一个部件实例。",
+    "No visible solid or mesh bodies were found. Sketches cannot be exported as STL.": "没有找到可见实体或网格。草图无法导出为 STL。",
+    "Selected occurrences: ": "已选部件实例：",
+    "Hidden branches skipped: ": "跳过的隐藏分支：",
+    "Empty or sketch-only leaves skipped: ": "跳过的空部件或纯草图部件：",
+    "Parent containers expanded: ": "已展开的父级装配：",
+    "Uninspectable branches skipped: ": "跳过的无法读取的分支：",
+    "A hidden selected parent suppresses its entire descendant branch, even when a child light bulb is on.": "父部件隐藏时，其下的所有子部件都会跳过，即使子部件的灯泡已打开。",
+    "Select output folder for STL files": "选择 STL 输出文件夹",
+    "Output folder does not exist.": "输出文件夹不存在。",
+    "(unknown occurrence)": "（未知部件实例）",
+    "Exported: ": "成功导出：",
+    " visible component instances": " 个可见部件实例",
+    "Failed: ": "失败：",
+    "Folder: ": "输出文件夹：",
+    "Failed components:": "导出失败的部件：",
+    "Additional failures: ": "其他失败数量：",
+    "SUCCESS": "导出成功",
+    "FAILED": "导出失败",
+    " triangles": " 个三角面",
+    "Full report: ": "完整报告：",
+    "Could not write report: ": "无法写入报告：",
+    "STL files were exported, but the output folder could not be opened:": "STL 文件已导出，但无法打开输出文件夹："
+}
+_OPTION_KEYS = {_ZH[key]: key for key in (*UNIT_ENUM_NAMES, 'High', 'Medium', 'Low', 'Custom')}
+
+
+def _uses_chinese(app):
+    try:
+        language = app.preferences.generalPreferences.userLanguage
+        languages = adsk.core.UserLanguages
+        return language in (languages.ChinesePRCLanguage,
+                            getattr(languages, 'ChineseTaiwanLanguage', -1))
+    except (AttributeError, RuntimeError):
+        return False
+
+
+def _tr(text):
+    return _ZH.get(text, text) if _chinese else text
+
+
+def _option_key(label):
+    return _OPTION_KEYS.get(label, label)
 
 
 def safe_name(name):
@@ -86,10 +183,10 @@ def binary_triangle_count(path):
     with open(path, 'rb') as stream:
         header = stream.read(84)
     if len(header) != 84:
-        raise ValueError('Incomplete STL header.')
+        raise ValueError(_tr('Incomplete STL header.'))
     count = struct.unpack('<I', header[80:84])[0]
     if not count or os.path.getsize(path) != 84 + 50 * count:
-        raise ValueError('Empty or invalid binary STL.')
+        raise ValueError(_tr('Empty or invalid binary STL.'))
     return count
 
 
@@ -100,12 +197,12 @@ def export_one(manager, occ, folder, taken, refinement, custom, unit_type, filen
         temp_path = os.path.join(stage, 'component.stl')
         options = manager.createSTLExportOptions(occ, temp_path)
         if not options:
-            raise RuntimeError('Fusion could not create STL export options.')
+            raise RuntimeError(_tr('Fusion could not create STL export options.'))
         options.sendToPrintUtility = False
         options.isBinaryFormat = True
         options.isOneFilePerBody = False
         if not hasattr(options, 'unitType'):
-            raise RuntimeError('This Fusion version does not expose STL unitType (May 2025 API). Update Fusion to guarantee millimeter output.')
+            raise RuntimeError(_tr('This Fusion version does not expose STL unitType (May 2025 API). Update Fusion to guarantee millimeter output.'))
         options.unitType = unit_type
         options.meshRefinement = _mesh_mode(refinement if refinement != 'Custom' else DEFAULT_REFINEMENT)
         if refinement == 'Custom':
@@ -116,7 +213,7 @@ def export_one(manager, occ, folder, taken, refinement, custom, unit_type, filen
             options.maximumEdgeLength = edge_mm / 10.0
             options.aspectRatio = ratio
         if not manager.execute(options):
-            raise RuntimeError('Fusion STL export returned False.')
+            raise RuntimeError(_tr('Fusion STL export returned False.'))
         count = binary_triangle_count(temp_path)
         # Exclusive creation avoids overwriting even if another process creates
         # the name while Fusion is tessellating. Delete only our own partial copy.
@@ -149,7 +246,7 @@ def _mesh_mode(name):
 def _unit_value(name):
     """Map the native 3D Print unit label to Fusion's DistanceUnits enum."""
     if name not in UNIT_ENUM_NAMES:
-        raise ValueError('Unsupported STL unit type: ' + str(name))
+        raise ValueError(_tr('Unsupported STL unit type: ') + str(name))
     return getattr(adsk.fusion.DistanceUnits, UNIT_ENUM_NAMES[name])
 
 
@@ -175,7 +272,7 @@ def _default_unit_name():
 
 
 def _unit_selection(inputs):
-    return inputs.itemById('unit_type').selectedItem.name
+    return _option_key(inputs.itemById('unit_type').selectedItem.name)
 
 
 def _refinement_inputs(inputs):
@@ -186,7 +283,7 @@ def _read_preset(inputs, name):
     # Creating options does not tessellate or write a file. No execute here.
     design = adsk.fusion.Design.cast(APP.activeProduct)
     if not design:
-        raise RuntimeError('Open a Fusion Design first.')
+        raise RuntimeError(_tr('Open a Fusion Design first.'))
     manager = design.exportManager
     selection = inputs.itemById('components')
     candidates = []
@@ -200,7 +297,7 @@ def _read_preset(inputs, name):
         try:
             options = manager.createSTLExportOptions(geometry)
             if not options:
-                raise RuntimeError('Could not create export options.')
+                raise RuntimeError(_tr('Could not create export options.'))
             options.meshRefinement = _mesh_mode(name)
             # On the user's current Fusion build, STLExportOptions readback already
             # matches the 3D Print dialog's mm / degree values. Do not apply a second
@@ -208,11 +305,11 @@ def _read_preset(inputs, name):
             values = (options.surfaceDeviation, options.normalDeviation,
                       options.maximumEdgeLength, options.aspectRatio)
             if not all(math.isfinite(v) for v in values):
-                raise ValueError('Non-finite preset value.')
+                raise ValueError(_tr('Non-finite preset value.'))
             return values
         except Exception as exc:
             last_error = exc
-    raise RuntimeError('Could not read Fusion preset: ' + str(last_error))
+    raise RuntimeError(_tr('Could not read Fusion preset: ') + str(last_error))
 
 
 def _show_refinement(inputs, name):
@@ -223,17 +320,17 @@ def _show_refinement(inputs, name):
         for k in CUSTOM_FIELDS:
             field = fields.itemById(k)
             field.isReadOnly = False
-            if field.value == 'Unavailable':
+            if field.value == _tr('Unavailable'):
                 field.value = ''
-        status.formattedText = '<div style="margin:0 0 0 -10px; padding:0; text-align:left;">Custom: edit values in mm and degrees.</div>'
+        status.formattedText = '<div style="margin:0 0 0 -10px; padding:0; text-align:left;">' + _tr('Custom: edit values in mm and degrees.') + '</div>'
         return
     try:
         values = _read_preset(inputs, name)
         display = [format(v, '.15g') for v in values]
-        message = 'Native Fusion preset (read-only).'
+        message = _tr('Native Fusion preset (read-only).')
     except Exception:
-        display = ['Unavailable'] * len(CUSTOM_FIELDS)
-        message = 'Preset unavailable; select a component to retry.'
+        display = [_tr('Unavailable')] * len(CUSTOM_FIELDS)
+        message = _tr('Preset unavailable; select a component to retry.')
     for k, value in zip(CUSTOM_FIELDS, display):
         field = fields.itemById(k)
         field.isReadOnly = True
@@ -245,14 +342,14 @@ def _custom_values(inputs):
     fields = _refinement_inputs(inputs)
     vals = tuple(float(fields.itemById(k).value.strip()) for k in CUSTOM_FIELDS)
     if not all(math.isfinite(v) and v > 0 for v in vals):
-        raise ValueError('Custom values must be positive finite numbers.')
+        raise ValueError(_tr('Custom values must be positive finite numbers.'))
     if vals[1] > 180 or vals[3] < 1:
-        raise ValueError('Normal deviation must be <= 180 degrees; aspect ratio must be >= 1.')
+        raise ValueError(_tr('Normal deviation must be <= 180 degrees; aspect ratio must be >= 1.'))
     return vals
 
 
 def _refinement(inputs):
-    return _refinement_inputs(inputs).itemById('refinement').selectedItem.name
+    return _option_key(_refinement_inputs(inputs).itemById('refinement').selectedItem.name)
 
 
 def _show_error(message):
@@ -500,26 +597,26 @@ def _perform_export(command):
     global _last_folder
     design = adsk.fusion.Design.cast(APP.activeProduct)
     if not design:
-        _show_error('Open a Fusion Design first.')
+        _show_error(_tr('Open a Fusion Design first.'))
         return False
 
     inputs = command.commandInputs
     selected = inputs.itemById('components')
     selected_roots = _selected_occurrences(selected)
     if not selected_roots:
-        _show_error('Select at least one component occurrence in the Browser or graphics window.')
+        _show_error(_tr('Select at least one component occurrence in the Browser or graphics window.'))
         return False
 
     occurrences, visibility_stats = _resolve_visible_export_targets(selected_roots)
     if not occurrences:
         message = (
-            'No visible solid or mesh bodies were found. Sketches cannot be exported as STL.\n\n'
-            f'Selected occurrences: {len(selected_roots)}\n'
-            f'Hidden branches skipped: {visibility_stats["hidden_branches"]}\n'
-            f'Empty or sketch-only leaves skipped: {visibility_stats["empty_occurrences"]}\n'
-            f'Parent containers expanded: {visibility_stats["container_occurrences"]}\n'
-            f'Uninspectable branches skipped: {visibility_stats["uninspectable_branches"]}\n\n'
-            'A hidden selected parent suppresses its entire descendant branch, even when a child light bulb is on.'
+            f'{_tr("No visible solid or mesh bodies were found. Sketches cannot be exported as STL.")}\n\n'
+            f'{_tr("Selected occurrences: ")}{len(selected_roots)}\n'
+            f'{_tr("Hidden branches skipped: ")}{visibility_stats["hidden_branches"]}\n'
+            f'{_tr("Empty or sketch-only leaves skipped: ")}{visibility_stats["empty_occurrences"]}\n'
+            f'{_tr("Parent containers expanded: ")}{visibility_stats["container_occurrences"]}\n'
+            f'{_tr("Uninspectable branches skipped: ")}{visibility_stats["uninspectable_branches"]}\n\n'
+            + _tr('A hidden selected parent suppresses its entire descendant branch, even when a child light bulb is on.')
         )
         UI.messageBox(message, CMD_NAME)
         return False
@@ -538,7 +635,7 @@ def _perform_export(command):
         custom_filename = output_inputs.itemById('custom_filename').value.strip() or occurrences[0].component.name
 
     dialog = UI.createFolderDialog()
-    dialog.title = 'Select output folder for STL files'
+    dialog.title = _tr('Select output folder for STL files')
     if _last_folder and os.path.isdir(_last_folder):
         dialog.initialDirectory = _last_folder
 
@@ -549,14 +646,14 @@ def _perform_export(command):
 
     folder = dialog.folder
     if not os.path.isdir(folder):
-        raise ValueError('Output folder does not exist.')
+        raise ValueError(_tr('Output folder does not exist.'))
     _last_folder = folder
     taken = {n.casefold() for n in os.listdir(folder)}
     successes = []
     failures = []
     manager = design.exportManager
     for occ in occurrences:
-        label = '(unknown occurrence)'
+        label = _tr('(unknown occurrence)')
         try:
             label = occ.fullPathName
             filename_base = custom_filename if custom_filename is not None else occ.component.name
@@ -565,28 +662,28 @@ def _perform_export(command):
         except Exception as exc:
             failures.append((label, str(exc)))
 
-    lines = [f'Exported: {len(successes)} / {len(occurrences)} visible component instances',
-             f'Failed: {len(failures)}',
-             f'Selected occurrences: {len(selected_roots)}',
-             f'Parent containers expanded: {visibility_stats["container_occurrences"]}',
-             f'Empty or sketch-only leaves skipped: {visibility_stats["empty_occurrences"]}',
-             f'Hidden branches skipped: {visibility_stats["hidden_branches"]}',
-             f'Uninspectable branches skipped: {visibility_stats["uninspectable_branches"]}',
-             '', 'Folder: ' + folder]
+    lines = [f'{_tr("Exported: ")}{len(successes)} / {len(occurrences)}{_tr(" visible component instances")}',
+             f'{_tr("Failed: ")}{len(failures)}',
+             f'{_tr("Selected occurrences: ")}{len(selected_roots)}',
+             f'{_tr("Parent containers expanded: ")}{visibility_stats["container_occurrences"]}',
+             f'{_tr("Empty or sketch-only leaves skipped: ")}{visibility_stats["empty_occurrences"]}',
+             f'{_tr("Hidden branches skipped: ")}{visibility_stats["hidden_branches"]}',
+             f'{_tr("Uninspectable branches skipped: ")}{visibility_stats["uninspectable_branches"]}',
+             '', _tr('Folder: ') + folder]
     if failures:
-        lines.extend(['', 'Failed components:'])
+        lines.extend(['', _tr('Failed components:')])
         lines.extend(f'{label}: {err}' for label, err in failures[:8])
         if len(failures) > 8:
-            lines.append('Additional failures: ' + str(len(failures) - 8))
+            lines.append(_tr('Additional failures: ') + str(len(failures) - 8))
         try:
             with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', prefix='BatchSTL_report_', suffix='.txt', dir=folder, delete=False) as report:
-                report.write('\n'.join(lines[:7] + ['', 'SUCCESS'] +
-                    [f'{a} -> {b} ({c} triangles)' for a, b, c in successes] +
-                    ['', 'FAILED'] + [f'{a}: {b}' for a, b in failures]))
+                report.write('\n'.join(lines[:7] + ['', _tr('SUCCESS')] +
+                    [f'{a} -> {b} ({c}{_tr(" triangles")})' for a, b, c in successes] +
+                    ['', _tr('FAILED')] + [f'{a}: {b}' for a, b in failures]))
                 report_path = report.name
-            lines.extend(['', 'Full report: ' + report_path])
+            lines.extend(['', _tr('Full report: ') + report_path])
         except OSError as exc:
-            lines.extend(['', 'Could not write report: ' + str(exc)])
+            lines.extend(['', _tr('Could not write report: ') + str(exc)])
 
     UI.messageBox('\n'.join(lines), CMD_NAME)
 
@@ -596,7 +693,7 @@ def _perform_export(command):
         try:
             _open_output_folder(folder)
         except Exception as exc:
-            _show_error('STL files were exported, but the output folder could not be opened:\n' + str(exc))
+            _show_error(f'{_tr("STL files were exported, but the output folder could not be opened:")}\n' + str(exc))
     return bool(successes)
 
 
@@ -716,26 +813,26 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             # Use an in-panel HTML action button so opening/cancelling the folder
             # dialog does not finish and close this command.
             cmd.isOKButtonVisible = False
-            cmd.cancelButtonText = 'Close'
+            cmd.cancelButtonText = _tr('Close')
             cmd.isExecutedWhenPreEmpted = False
             inputs = cmd.commandInputs
-            selection = inputs.addSelectionInput('components', 'Components', 'Select component instances in the Browser or graphics window (not Bodies). Select visible components with solid or mesh bodies, or assemblies containing them.')
+            selection = inputs.addSelectionInput('components', _tr('Components'), _tr('Select component instances in the Browser or graphics window (not Bodies). Select visible components with solid or mesh bodies, or assemblies containing them.'))
             selection.addSelectionFilter('Occurrences')
             selection.setSelectionLimits(1, 0)
             # Current selections are used by default in Fusion. Leave that default.
-            inputs.addStringValueInput('format', 'Format', 'STL (Binary)').isReadOnly = True
+            inputs.addStringValueInput('format', _tr('Format'), _tr('STL (Binary)')).isReadOnly = True
             unit_dropdown = inputs.addDropDownCommandInput(
-                'unit_type', 'Unit Type', adsk.core.DropDownStyles.TextListDropDownStyle)
+                'unit_type', _tr('Unit Type'), adsk.core.DropDownStyles.TextListDropDownStyle)
             default_unit = _default_unit_name()
             for unit_name in ('Centimeter', 'Millimeter', 'Meter', 'Inch', 'Foot'):
-                unit_dropdown.listItems.add(unit_name, unit_name == default_unit, '')
-            group = inputs.addGroupCommandInput('refinement_settings', 'Refinement Settings')
+                unit_dropdown.listItems.add(_tr(unit_name), unit_name == default_unit, '')
+            group = inputs.addGroupCommandInput('refinement_settings', _tr('Refinement Settings'))
             group.isExpanded = False
             fields = group.children
-            dropdown = fields.addDropDownCommandInput('refinement', 'Refinement', adsk.core.DropDownStyles.TextListDropDownStyle)
+            dropdown = fields.addDropDownCommandInput('refinement', _tr('Refinement'), adsk.core.DropDownStyles.TextListDropDownStyle)
             for name in ('High', 'Medium', 'Low', 'Custom'):
-                dropdown.listItems.add(name, name == DEFAULT_REFINEMENT, '')
-            for key, label in zip(CUSTOM_FIELDS, ('Surface Deviation (mm)', 'Normal Deviation (deg)', 'Maximum Edge Length (mm)', 'Aspect Ratio')):
+                dropdown.listItems.add(_tr(name), name == DEFAULT_REFINEMENT, '')
+            for key, label in zip(CUSTOM_FIELDS, (_tr('Surface Deviation (mm)'), _tr('Normal Deviation (deg)'), _tr('Maximum Edge Length (mm)'), _tr('Aspect Ratio'))):
                 field = fields.addStringValueInput(key, label, '')
                 field.isReadOnly = True
             # Keep the preset status inside Refinement Settings, immediately
@@ -744,32 +841,34 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             status = fields.addTextBoxCommandInput('preset_status', '', '', 1, True)
             status.isFullWidth = True
             _show_refinement(inputs, DEFAULT_REFINEMENT)
-            output = inputs.addGroupCommandInput('output', 'Output')
+            output = inputs.addGroupCommandInput('output', _tr('Output'))
             output.isExpanded = True
             filename_input = output.children.addStringValueInput(
-                'custom_filename', 'File Name', '')
-            filename_input.tooltip = 'Enabled only when exactly one component occurrence is selected. Enter the complete file name without .stl; an optional .stl extension is accepted. The suffix is appended afterward.'
+                'custom_filename', _tr('File Name'), '')
+            filename_input.tooltip = _tr('Enabled only when exactly one component occurrence is selected. Enter the complete file name without .stl; an optional .stl extension is accepted. The suffix is appended afterward.')
             suffix_input = output.children.addStringValueInput(
-                'filename_suffix', 'Filename Suffix', 'V1')
-            suffix_input.tooltip = 'Appended to the file name, for example RobotHead_V1.stl. Always available. Leave blank to omit the suffix.'
+                'filename_suffix', _tr('Filename Suffix'), 'V1')
+            suffix_input.tooltip = _tr('Appended to the file name, for example RobotHead_V1.stl. Always available. Leave blank to omit the suffix.')
             file_list = output.children.addTextBoxCommandInput(
-                'file_list_preview', 'Files to be exported', '', 9, True)
+                'file_list_preview', _tr('Files to be exported'), '', 9, True)
             file_list.isFullWidth = True
             overwrite_notice = output.children.addTextBoxCommandInput(
-                'overwrite_notice', '', 'Existing files are never overwritten.', 1, True)
+                'overwrite_notice', '', _tr('Existing files are never overwritten.'), 1, True)
             overwrite_notice.isFullWidth = True
             open_folder = output.children.addBoolValueInput(
-                'open_folder_after_export', 'Open output folder after export', True, '', False)
-            open_folder.tooltip = 'Automatically open the selected output folder after at least one STL has been exported successfully.'
+                'open_folder_after_export', _tr('Open output folder after export'), True, '', False)
+            open_folder.tooltip = _tr('Automatically open the selected output folder after at least one STL has been exported successfully.')
 
             # HTML button uses Fusion's blue accent. Unlike the command OK button,
             # it triggers an input event and leaves the command dialog open.
             html_path = Path(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                           'resources', 'export_button.html')).resolve().as_uri()
+            if _chinese:
+                html_path += '#zh-CN'
             export_button = output.children.addBrowserCommandInput(
                 'export_button', '', html_path, 50, 50)
             export_button.isFullWidth = True
-            export_button.tooltip = 'Export selected components. Existing files are never overwritten.'
+            export_button.tooltip = _tr('Export selected components. Existing files are never overwritten.')
             _refresh_export_controls(inputs, reset_name=True)
 
             try:
@@ -796,13 +895,15 @@ def _panel():
 
 
 def run(context):
-    global APP, UI
+    global APP, UI, CMD_NAME, _chinese
     try:
         APP = adsk.core.Application.get()
         UI = APP.userInterface
+        _chinese = _uses_chinese(APP)
+        CMD_NAME = _tr('Batch Component STL Export')
         panel = _panel()
         if not panel:
-            raise RuntimeError('Design > Utilities > Add-Ins toolbar panel was not found.')
+            raise RuntimeError(_tr('Design > Utilities > Add-Ins toolbar panel was not found.'))
         existing = panel.controls.itemById(CMD_ID)
         if existing:
             existing.deleteMe()
@@ -811,7 +912,7 @@ def run(context):
             definition.deleteMe()
         _handlers.clear()
         resources = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'resources')
-        definition = UI.commandDefinitions.addButtonDefinition(CMD_ID, CMD_NAME, 'Export selected components to independent local STL files.', resources)
+        definition = UI.commandDefinitions.addButtonDefinition(CMD_ID, CMD_NAME, _tr('Export selected components to independent local STL files.'), resources)
         created = _Created()
         _handlers.append(created)
         definition.commandCreated.add(created)
