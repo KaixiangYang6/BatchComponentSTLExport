@@ -98,3 +98,19 @@ test('preview first, confirm exclusion, then undo without changing roots',async(
   el.undo.onclick();
   assert.deepEqual(pending.shift().data,{revision:2,excluded:[]});
 });
+
+test('scope badges, mode change and filters use only the current occurrence name',async()=>{
+  const {el,handle,pending}=mount('#zh-CN');
+  const own=['Screw assembly:1+Case:1','Case','Case_V1.stl','own',2];
+  const bolt=['Screw assembly:1+Bolt:1','Bolt','Bolt_V1.stl','part',1];
+  pending.shift().resolve(JSON.stringify({revision:1,whole:false,valid:true,rows:[own,bolt]}));
+  await tick();
+  assert.equal(el.list.children[0].children[2].textContent,'自身实体 ×2');
+  el.bulk.onclick();
+  assert.equal(el.apply.textContent,'排除 1 项');
+  handle('list_state',JSON.stringify({revision:2,whole:true,valid:true,rows:[[...own.slice(0,3),'whole',3]]}));
+  assert.equal(el.list.children[0].children[2].textContent,'整体 ×3');
+  assert.equal(el.filter.hidden,true);
+  assert.equal(el.count.textContent,'已勾选 1 / 1');
+  assert.equal(el.undo.disabled,true);
+});

@@ -24,6 +24,7 @@ input[type=checkbox] { accent-color:#078cca; width:14px; height:14px; margin:0; 
 #list label.match { background:#fff0c6 }
 #list span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #list small { margin-left:auto; white-space:nowrap; color:#626971 }
+#list small.scope { color:#006792; background:#e7f5fb; padding:1px 4px; border-radius:3px }
 #list .off { color:#6a747c }
 #list .empty { padding:9px; color:#676e72; font-size:12px }
 #exportButton { margin:8px 0; border:1px solid #047fb7; background:#0696d7; color:#fff; font-weight:600 }
@@ -96,7 +97,7 @@ function toggleRange(rows, anchor, index, on, shift) {
     const offset = list.scrollTop;
     const focus = document.activeElement?.dataset?.index;
     const fragment = document.createDocumentFragment();
-    state.rows.forEach(([path,name,file],i) => {
+    state.rows.forEach(([path,name,file,kind,bodyCount],i) => {
       const label = document.createElement('label');
       const box = document.createElement('input');
       const title = document.createElement('span');
@@ -107,10 +108,21 @@ function toggleRange(rows, anchor, index, on, shift) {
       title.textContent = file || name;
       label.title = (file || name) + '\n' + path + '\n' + list.title;
       label.append(box,title);
-      if (!file) {
-        label.className = 'off';
+      let scope = '';
+      if (kind === 'own') {
+        scope = t('Own bodies','自身实体') + ' ×' + bodyCount;
+        label.title += t('\nOnly this component’s visible bodies. Children have their own rows.',
+                         '\n仅包含该部件自身的可见实体和网格，子级单独列出。');
+      } else if (kind === 'whole') {
+        scope = t('Whole','整体') + ' ×' + bodyCount;
+        label.title += t('\nIncludes all visible bodies in this assembly, even those excluded in split mode.',
+                         '\n包含该装配的全部可见实体和网格，包括在拆分模式下排除的子级。');
+      }
+      if (!file) label.className = 'off';
+      if (scope || !file) {
         const note = document.createElement('small');
-        note.textContent = t('Excluded','已排除');
+        if (scope && file) note.className = 'scope';
+        note.textContent = file ? scope : [scope,t('Excluded','已排除')].filter(Boolean).join(' · ');
         label.append(note);
       }
       label.addEventListener('click', e => {
@@ -140,7 +152,8 @@ function toggleRange(rows, anchor, index, on, shift) {
     const next = typeof data === 'string' ? JSON.parse(data) : data;
     if (!next || !Array.isArray(next.rows)) throw Error('No list data');
     if (next.revision < state.revision) return;
-    if (next.rows.length !== state.rows.length || next.rows.some((r,i)=>r[0] !== state.rows[i][0])) {
+    if (next.whole !== state.whole || next.rows.length !== state.rows.length ||
+        next.rows.some((r,i)=>r[0] !== state.rows[i][0] || r[3] !== state.rows[i][3])) {
       history = [];
       anchor = -1;
       filtering = false;

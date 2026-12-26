@@ -2,6 +2,7 @@
 import runpy
 import json
 import sys
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -142,9 +143,9 @@ class ExportTests(unittest.TestCase):
         self.assertEqual([call.args for call in command.setDialogSize.call_args_list],
                          [(400, 617), (400, 808)])
 
-    def test_body_takes_priority_regardless_of_logo_visibility(self):
+    def test_sketch_only_children_create_no_files(self):
         for self.logo.isVisible in (True, False):
-            self.assertEqual(self.resolve([self.frame])[0], [self.frame])
+            self.assertEqual([t.occurrence for t in self.resolve([self.frame])[0]], [self.frame])
             self.assertEqual(self.resolve([self.logo])[0], [])
 
     def test_recursive_visibility_and_duplicate_selections(self):
@@ -154,9 +155,60 @@ class ExportTests(unittest.TestCase):
         group.bRepBodies[0].isVisible = False
         hidden = occurrence('Hidden', occurrence('Part', solid=True), visible=False)
         targets, stats = self.resolve([group, hidden, self.frame])
-        self.assertEqual(targets, [self.frame, mesh])
+        self.assertEqual([t.occurrence for t in targets], [self.frame, mesh])
         self.assertEqual(stats['empty_occurrences'], 1)
         self.assertEqual(stats['hidden_branches'], 1)
+
+    def test_split_and_whole_nested_with_hidden_and_overlapping_roots(self):
+        bolt = occurrence('Bolt', solid=True)
+        cover = occurrence('Cover', bolt, solid=True)
+        hidden = occurrence('Hidden', occurrence('Nut', solid=True), visible=False)
+        parent = occurrence('Housing', cover, hidden, solid=True)
+        parent.bRepBodies.extend([Obj(isVisible=True, isSolid=True), Obj(isVisible=False, isSolid=True)])
+        parent.meshBodies.extend([Obj(isVisible=True), Obj(isVisible=False)])
+        bolt.assemblyContext = cover
+        cover.assemblyContext = parent
+        parent.assemblyContext = None
+        selected = [bolt, parent, cover]
+        split, stats = self.resolve(selected)
+        self.assertEqual([(t.key, t.kind, t.body_count) for t in split],
+                         [('Housing', 'own', 3), ('Cover', 'own', 1), ('Bolt', 'part', 1)])
+        self.assertEqual(stats['hidden_branches'], 1)
+        self.assertEqual([p.occurrence.fullPathName for p in split[0].parts], ['Housing'])
+        self.assertFalse(split[0].parts[0].native_leaf)
+        whole, _ = self.resolve(selected, True)
+        self.assertEqual([(t.key, t.kind, t.body_count) for t in whole], [('Housing', 'whole', 5)])
+        self.assertEqual([p.occurrence.fullPathName for p in whole[0].parts], ['Housing', 'Cover', 'Bolt'])
+
+    def test_parent_stl_contains_only_own_bodies_and_fails_closed(self):
+        bolt = occurrence('Bolt', solid=True)
+        parent = occurrence('Housing', bolt, solid=True)
+        parent.bRepBodies.append(Obj(isVisible=True, isSolid=True))
+        own = self.resolve([parent])[0][0]
+        manager = Mock()
+        triangle = ([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2])
+        get_mesh = Mock(side_effect=[triangle, triangle, triangle, ValueError('bad geometry')])
+        self.env.update(_triangle_data=get_mesh, _unit_name=lambda u: 'Millimeter')
+        with tempfile.TemporaryDirectory() as folder:
+            args = (manager, own, folder, set(), 'Medium', None, 1, 'V1')
+            out, count = self.env['export_one'](*args)
+            self.assertEqual(count, 2)
+            self.assertEqual([call.args[1] for call in get_mesh.call_args_list], parent.bRepBodies)
+            self.assertEqual(struct.unpack_from('<f', Path(out).read_bytes(), 84+24)[0], 10.0)
+            with self.assertRaisesRegex(ValueError, 'bad geometry'):
+                self.env['export_one'](*args)
+            self.assertEqual(list(Path(folder).iterdir()), [Path(out)])
+            manager.execute.assert_not_called()
+
+    def test_incomplete_assembly_cannot_fall_back_to_parent(self):
+        unreadable = occurrence('Broken', solid=True)
+        unreadable.childOccurrences = None
+        parent = occurrence('Parent', unreadable, solid=True)
+        self.assertEqual(self.resolve([parent], True)[0], [])
+        split, stats = self.resolve([parent])
+        self.assertEqual(len(split), 1)
+        self.assertFalse(split[0].parts[0].native_leaf)
+        self.assertEqual(stats['uninspectable_branches'], 1)
 
     def test_failure_cancel_reselect_retry(self):
         self.check_retry(False)
@@ -180,7 +232,7 @@ class ExportTests(unittest.TestCase):
                       custom_filename=Obj(isEnabled=False, value=''),
                       filename_suffix=Obj(value=''), open_folder_after_export=Obj(value=False))
         selection = Obj(id='components', selectionCount=1, selection=lambda i: Obj(entity=selected))
-        inputs = dict(components=selection, output=Obj(children=Obj(itemById=output.get)),
+        inputs = dict(components=selection, whole_assembly=Obj(id='whole_assembly', value=False), output=Obj(children=Obj(itemById=output.get)),
                       unit_type=Obj(selectedItem=Obj(name=tr('Millimeter'))),
                       refinement_settings=Obj(children=Obj(itemById=fields.get)))
         cmd = Obj(commandInputs=Obj(itemById=inputs.get), isValid=True)
@@ -221,6 +273,18 @@ class ExportTests(unittest.TestCase):
         self.assertEqual([r[2] for r in original['rows']], ['A.stl', 'A_002.stl'])
         self.assertEqual([r[2] for r in check([0])['rows']], [None, 'A.stl'])
         self.assertTrue(output['custom_filename'].isEnabled)
+        mode = inputs['whole_assembly']
+        mode.value = True
+        changed.notify(Obj(input=mode))
+        self.assertEqual(submit('export_selected', revision=original['revision']), 'STALE')
+        whole = json.loads(submit('list_ready'))
+        self.assertTrue(whole['whole'])
+        self.assertEqual(whole['rows'], [['parent', 'parent', 'parent.stl', 'whole', 2]])
+        self.assertFalse(check([0])['valid'])
+        mode.value = False
+        changed.notify(Obj(input=mode))
+        split = json.loads(submit('list_ready'))
+        self.assertEqual([r[2] for r in split['rows']], [None, 'A.stl'])
         output['custom_filename'].value = 'My Part'
         output['filename_suffix'].value = 'V2'
         self.assertEqual(json.loads(submit('list_ready'))['rows'][1][2], 'My Part_V2.stl')
@@ -230,13 +294,13 @@ class ExportTests(unittest.TestCase):
         check([0])
         selected = occurrence('parent', b, a, self.frame)
         self.assertEqual(submit('export_selected'), 'STALE')
-        self.assertEqual(handler.items.targets, [b, self.frame])
+        self.assertEqual([t.occurrence for t in handler.items.targets], [b, self.frame])
         check([1,2])
         dialog.showDialog = Mock(return_value=1)
         export.side_effect = None
         export.return_value = ('A_V2.stl', 100)
         submit('export_selected')
-        self.assertIs(export.call_args.args[1], b)
+        self.assertIs(export.call_args.args[1].occurrence, b)
         self.assertEqual(export.call_args.args[-1], 'A')
         self.assertEqual(export.call_count, 3)
         self.assertEqual(len(list(Path(temp.name).glob('BatchSTL_report_*.txt'))), 1)

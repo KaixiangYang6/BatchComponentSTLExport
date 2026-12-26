@@ -1,4 +1,4 @@
-# Batch Component STL Export 1.3.1
+# Batch Component STL Export 1.4.0
 import adsk.core
 import adsk.fusion
 import os
@@ -11,6 +11,7 @@ import traceback
 import sys
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 CMD_ID = 'Local_BatchComponentSTLExport_v1'
 CMD_NAME = 'Batch Component STL Export'
@@ -39,6 +40,12 @@ CUSTOM_FIELDS = ('surface', 'normal', 'edge', 'ratio')
 
 _chinese = False
 _ZH = {
+    "Export whole assemblies": "整体导出父级装配",
+    "Off: separate the parent's own bodies and each child. On: one binary STL per selected assembly, including all visible descendants regardless of split-mode exclusions.": "默认将父级自身实体和子部件分开导出。勾选后，每个选中的装配生成一个二进制 STL，包含所有可见子级，不沿用拆分模式的排除项。",
+    "Cannot position assembly geometry.": "无法计算装配中部件的相对位置。",
+    "Mode: ": "导出模式：",
+    "Whole assemblies": "整体导出父级装配",
+    "Separate components": "拆分自身实体与子部件",
     "Excluded from export: ": "本次排除：",
     "Edit the name when exactly one item is checked. The suffix is added automatically.": "仅勾选一项时可编辑文件名。插件会自动追加后缀。",
     "Batch Component STL Export": "批量导出部件 STL",
@@ -198,30 +205,131 @@ def binary_triangle_count(path):
     return count
 
 
-def export_one(manager, occ, folder, taken, refinement, custom, unit_type, filename_suffix, filename_base=None):
-    # Use the actual selected occurrence; never select or export individual bodies.
-    # Stage in the output directory so an unsuccessful export leaves no final file.
+def _triangle_data(manager, body, is_mesh, refinement, custom):
+    """Get local coordinates in cm. A BRep STL export can pull in unrelated meshes."""
+    local = body.nativeObject or body
+    if is_mesh:
+        mesh = local.mesh
+        if not mesh.quadCount and not mesh.polygonCount:
+            return mesh.nodeCoordinatesAsDouble, mesh.triangleNodeIndices
+        mesh = local.displayMesh  # Fusion triangulates quads and n-gons.
+    else:
+        calc = local.meshManager.createMeshCalculator()
+        opts = manager.createSTLExportOptions(body)
+        opts.meshRefinement = _mesh_mode(DEFAULT_REFINEMENT if refinement == 'Custom' else refinement)
+        # Fusion builds returning 15 for Medium also interpret the calculator's
+        # angle in degrees. Supplying radians on those builds over-refines curves.
+        degrees = opts.normalDeviation > math.pi
+        if refinement == 'Custom':
+            surface, normal, edge, aspect = custom
+            calc.surfaceTolerance = surface / 10.0
+            calc.maxNormalDeviation = normal if degrees else math.radians(normal)
+            calc.maxSideLength = edge / 10.0
+        else:
+            calc.surfaceTolerance = opts.surfaceDeviation / (10.0 if degrees else 1.0)
+            calc.maxNormalDeviation = opts.normalDeviation
+            calc.maxSideLength = opts.maximumEdgeLength / (10.0 if degrees else 1.0)
+            aspect = opts.aspectRatio
+        calc.maxAspectRatio = aspect
+        mesh = calc.calculate()
+    return mesh.nodeCoordinatesAsDouble, mesh.nodeIndices
+
+
+def _write_triangles(stream, coords, indices, matrix, scale):
+    """Stream little-endian binary STL records. Reject damaged or empty bodies."""
+    if not indices or len(indices) % 3 or len(coords) % 3:
+        raise ValueError(_tr('Empty or invalid binary STL.'))
+    m = matrix.asArray() if matrix else None
+    reverse = bool(matrix and matrix.determinant < 0)
+
+    def point(i):
+        if i < 0 or 3 * i + 2 >= len(coords):
+            raise ValueError(_tr('Empty or invalid binary STL.'))
+        x, y, z = coords[3*i:3*i+3]
+        if m:
+            x, y, z = (m[0]*x + m[1]*y + m[2]*z + m[3],
+                       m[4]*x + m[5]*y + m[6]*z + m[7],
+                       m[8]*x + m[9]*y + m[10]*z + m[11])
+        return x*scale, y*scale, z*scale
+
+    record = struct.Struct('<12fH')
+    count = 0
+    for offset in range(0, len(indices), 3):
+        a, b, c = (point(i) for i in indices[offset:offset+3])
+        if reverse:
+            b, c = c, b
+        ux, uy, uz = b[0]-a[0], b[1]-a[1], b[2]-a[2]
+        vx, vy, vz = c[0]-a[0], c[1]-a[1], c[2]-a[2]
+        x, y, z = uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx
+        length = math.hypot(x, y, z)
+        if not math.isfinite(length):
+            raise ValueError(_tr('Empty or invalid binary STL.'))
+        if length:
+            stream.write(record.pack(x/length, y/length, z/length, *a, *b, *c, 0))
+            count += 1
+    if not count:
+        raise ValueError(_tr('Empty or invalid binary STL.'))
+    return count
+
+
+def _write_visible_geometry(manager, target, path, refinement, custom, unit_type):
+    """Build only the reviewed bodies, preserving each part's position in its parent."""
+    factors = {'Millimeter': 10.0, 'Centimeter': 1.0, 'Meter': 0.01,
+               'Inch': 1.0/2.54, 'Foot': 1.0/30.48}
+    scale = factors[_unit_name(unit_type)]
+    inverse = None
+    count = 0
+    with open(path, 'xb') as stream:
+        stream.write(b'Batch Component STL Export'.ljust(84, b'\0'))
+        for part in target.parts:
+            matrix = None
+            if _occurrence_key(part.occurrence) != target.key:
+                if inverse is None:
+                    inverse = target.occurrence.transform2.copy()
+                    if not inverse.invert():
+                        raise ValueError(_tr('Cannot position assembly geometry.'))
+                matrix = part.occurrence.transform2.copy()
+                if not matrix.transformBy(inverse):
+                    raise ValueError(_tr('Cannot position assembly geometry.'))
+            for bodies, is_mesh in ((part.solids, False), (part.meshes, True)):
+                for body in bodies:
+                    coords, indices = _triangle_data(manager, body, is_mesh, refinement, custom)
+                    count += _write_triangles(stream, coords, indices, matrix, scale)
+        stream.seek(80)
+        stream.write(struct.pack('<I', count))
+
+
+def _native_leaf_stl(manager, occ, temp_path, refinement, custom, unit_type):
+    options = manager.createSTLExportOptions(occ, temp_path)
+    if not options:
+        raise RuntimeError(_tr('Fusion could not create STL export options.'))
+    options.sendToPrintUtility = False
+    options.isBinaryFormat = True
+    options.isOneFilePerBody = False
+    if not hasattr(options, 'unitType'):
+        raise RuntimeError(_tr('This Fusion version does not expose STL unitType (May 2025 API). Update Fusion to guarantee millimeter output.'))
+    options.unitType = unit_type
+    options.meshRefinement = _mesh_mode(refinement if refinement != 'Custom' else DEFAULT_REFINEMENT)
+    if refinement == 'Custom':
+        surface_mm, normal_deg, edge_mm, ratio = custom
+        # Fusion's internal length unit is cm and angle is radians.
+        options.surfaceDeviation = surface_mm / 10.0
+        options.normalDeviation = math.radians(normal_deg)
+        options.maximumEdgeLength = edge_mm / 10.0
+        options.aspectRatio = ratio
+    if not manager.execute(options):
+        raise RuntimeError(_tr('Fusion STL export returned False.'))
+
+
+def export_one(manager, target, folder, taken, refinement, custom, unit_type, filename_suffix, filename_base=None):
+    occ = target.occurrence
+    # Keep incomplete results in staging. Never retry a failed subset as an assembly.
     with tempfile.TemporaryDirectory(prefix='.batch_stl_', dir=folder) as stage:
         temp_path = os.path.join(stage, 'component.stl')
-        options = manager.createSTLExportOptions(occ, temp_path)
-        if not options:
-            raise RuntimeError(_tr('Fusion could not create STL export options.'))
-        options.sendToPrintUtility = False
-        options.isBinaryFormat = True
-        options.isOneFilePerBody = False
-        if not hasattr(options, 'unitType'):
-            raise RuntimeError(_tr('This Fusion version does not expose STL unitType (May 2025 API). Update Fusion to guarantee millimeter output.'))
-        options.unitType = unit_type
-        options.meshRefinement = _mesh_mode(refinement if refinement != 'Custom' else DEFAULT_REFINEMENT)
-        if refinement == 'Custom':
-            surface_mm, normal_deg, edge_mm, ratio = custom
-            # Fusion's internal length unit is cm and angle is radians.
-            options.surfaceDeviation = surface_mm / 10.0
-            options.normalDeviation = math.radians(normal_deg)
-            options.maximumEdgeLength = edge_mm / 10.0
-            options.aspectRatio = ratio
-        if not manager.execute(options):
-            raise RuntimeError(_tr('Fusion STL export returned False.'))
+        if len(target.parts) == 1 and target.parts[0].native_leaf and target.parts[0].occurrence is occ:
+            _native_leaf_stl(manager, occ, temp_path, refinement, custom, unit_type)
+        else:
+            _write_visible_geometry(manager, target, temp_path, refinement, custom, unit_type)
         count = binary_triangle_count(temp_path)
         # Exclusive creation avoids overwriting even if another process creates
         # the name while Fusion is tessellating. Delete only our own partial copy.
@@ -427,14 +535,43 @@ def _child_occurrences(occ):
     return [children.item(i) for i in range(children.count)]
 
 
-def _has_visible_geometry(occ):
-    """Check direct bodies in assembly context, without counting child geometry."""
-    return (any(body.isVisible and body.isSolid for body in occ.bRepBodies)
-            or any(body.isVisible for body in getattr(occ, 'meshBodies', ())))
+class _Geometry(NamedTuple):
+    occurrence: object
+    solids: tuple
+    meshes: tuple
+    native_leaf: bool
 
 
-def _resolve_visible_export_targets(selected_roots):
-    """Stop at visible occurrences with geometry. Expand only empty containers."""
+class _Target(NamedTuple):
+    """One output file, with all geometry relative to its selected occurrence."""
+    occurrence: object
+    parts: tuple
+    kind: str  # part, own or whole
+
+    @property
+    def key(self):
+        return _occurrence_key(self.occurrence)
+
+    @property
+    def body_count(self):
+        return sum(len(p.solids) + len(p.meshes) for p in self.parts)
+
+
+def _outer_roots(selected):
+    """Ignore a selected descendant even when it was picked before its ancestor."""
+    selected_keys = {_occurrence_key(o) for o in selected}
+    for occ in selected:
+        parent = getattr(occ, 'assemblyContext', None)
+        while parent:
+            if _occurrence_key(parent) in selected_keys:
+                break
+            parent = parent.assemblyContext
+        else:
+            yield occ
+
+
+def _resolve_visible_export_targets(selected_roots, whole=False):
+    """Walk each visible branch once. Each direct body belongs to exactly one file."""
     targets = []
     visited = set()
     stats = {
@@ -446,7 +583,7 @@ def _resolve_visible_export_targets(selected_roots):
         'duplicate_occurrences': 0,
     }
 
-    def visit(occ):
+    def visit(occ, group):
         if not occ or not occ.isValid:
             stats['uninspectable_branches'] += 1
             return
@@ -455,33 +592,43 @@ def _resolve_visible_export_targets(selected_roots):
             stats['duplicate_occurrences'] += 1
             return
         visited.add(key)
-
-        # isVisible includes assembly-context visibility. If a selected parent is
-        # hidden, stop here: descendants must not be exported independently.
         if not _is_occurrence_visible(occ):
             stats['hidden_branches'] += 1
             return
 
         try:
-            if _has_visible_geometry(occ):
-                targets.append(occ)
-                return
             children = _child_occurrences(occ)
+            bodies = tuple(occ.bRepBodies)
+            meshes = tuple(getattr(occ, 'meshBodies', ()))
+            solids = tuple(b for b in bodies if b.isVisible and b.isSolid)
+            visible_meshes = tuple(b for b in meshes if b.isVisible)
         except Exception:
-            # Do not export the parent as a fallback: that could include hidden
-            # descendants, which would violate the visibility-only export rule.
             stats['uninspectable_branches'] += 1
             return
+
+        if solids or visible_meshes:
+            # Native occurrence export can include hidden descendants and mesh
+            # siblings. Use it only for a leaf made entirely of visible solids.
+            native_leaf = not children and not meshes and len(bodies) == len(solids)
+            part = _Geometry(occ, solids, visible_meshes, native_leaf)
+            if whole:
+                group.append(part)
+            else:
+                targets.append(_Target(occ, (part,), 'own' if children else 'part'))
+        elif not children:
+            stats['empty_occurrences'] += 1
 
         if children:
             stats['container_occurrences'] += 1
             for child in children:
-                visit(child)
-        else:
-            stats['empty_occurrences'] += 1
+                visit(child, group)
 
-    for root in selected_roots:
-        visit(root)
+    for root in _outer_roots(selected_roots):
+        group = []
+        skipped = stats['uninspectable_branches']
+        visit(root, group)
+        if whole and group and stats['uninspectable_branches'] == skipped:
+            targets.append(_Target(root, tuple(group), 'whole'))
 
     return targets, stats
 
@@ -514,7 +661,9 @@ class _ExportList:
     """One command session. Keep exclusions by assembly path, never by filename."""
     def __init__(self):
         self.keys = []
-        self.excluded = set()
+        self.whole = False
+        self._exclusions = {False: set(), True: set()}
+        self.excluded = self._exclusions[False]
         self.owner = None
         self.revision = 0
         self.last_view = None
@@ -528,8 +677,13 @@ class _ExportList:
         self.refreshing = True
         try:
             self.roots = _selected_occurrences(inputs.itemById('components'))
-            candidates, self.stats = _resolve_visible_export_targets(self.roots)
-            self.keys = [_occurrence_key(o) for o in candidates]
+            self.whole = inputs.itemById('whole_assembly').value
+            self.excluded = self._exclusions[self.whole]
+            if not self.roots:
+                for excluded in self._exclusions.values():
+                    excluded.clear()
+            candidates, self.stats = _resolve_visible_export_targets(self.roots, self.whole)
+            self.keys = [target.key for target in candidates]
             self.excluded.intersection_update(self.keys)
             self.targets = [o for k, o in zip(self.keys, candidates) if k not in self.excluded]
             output = inputs.itemById('output').children
@@ -538,22 +692,23 @@ class _ExportList:
             if filename.isEnabled != single:
                 filename.isEnabled = single
             if single:
-                key = _occurrence_key(self.targets[0])
+                key = (self.whole, self.targets[0].key)
                 if self.owner != key:
                     self.owner = key
-                    filename.value = self.targets[0].component.name
-            elif self.owner not in self.keys:
+                    filename.value = self.targets[0].occurrence.component.name
+            else:
                 self.owner = None
-            if not single and filename.value:
-                self.owner = None
-                filename.value = ''
+                if filename.value:
+                    filename.value = ''
 
             suffix = output.itemById('filename_suffix').value
-            names = iter(_preview_filenames(self.targets, len(self.targets), filename.value, suffix))
+            occurrences = [target.occurrence for target in self.targets]
+            names = iter(_preview_filenames(occurrences, len(occurrences), filename.value, suffix))
             rows = []
-            for k, occ in zip(self.keys, candidates):
-                name = occ.component.name
-                rows.append([k, name, next(names) if k not in self.excluded else None])
+            for target in candidates:
+                name = target.occurrence.component.name
+                file = None if target.key in self.excluded else next(names)
+                rows.append([target.key, name, file, target.kind, target.body_count])
             valid = bool(self.targets)
             if valid and _refinement(inputs) == 'Custom':
                 try:
@@ -561,12 +716,12 @@ class _ExportList:
                 except ValueError:
                     valid = False
             self.valid = valid
-            view = (rows, valid)
+            view = (rows, valid, self.whole)
             changed = self.last_view != view
             if changed:
                 self.revision += 1
                 self.last_view = view
-                self.payload = json.dumps(dict(revision=self.revision, rows=rows, valid=valid),
+                self.payload = json.dumps(dict(revision=self.revision, rows=rows, valid=valid, whole=self.whole),
                                           ensure_ascii=False, separators=(',', ':'))
             if push and (changed or reset):
                 try:
@@ -585,7 +740,8 @@ class _ExportList:
         if not isinstance(excluded, list) or any(type(i) is not int or not 0 <= i < len(self.keys)
                                                  for i in excluded):
             raise ValueError('Invalid selection')
-        self.excluded = {self.keys[i] for i in excluded}
+        self.excluded.clear()
+        self.excluded.update(self.keys[i] for i in excluded)
 
 
 class _Changed(adsk.core.InputChangedEventHandler):
@@ -597,7 +753,7 @@ class _Changed(adsk.core.InputChangedEventHandler):
 
     def notify(self, args):
         key = args.input.id
-        if self.updating or key not in ('refinement_settings', 'output', 'refinement', 'components', 'custom_filename', 'filename_suffix', *CUSTOM_FIELDS):
+        if self.updating or key not in ('refinement_settings', 'output', 'refinement', 'components', 'whole_assembly', 'custom_filename', 'filename_suffix', *CUSTOM_FIELDS):
             return
         try:
             inputs = self.command.commandInputs
@@ -647,8 +803,8 @@ def _perform_export(command, items):
 
     inputs = command.commandInputs
     selected_roots = items.roots
-    occurrences, visibility_stats = items.targets, items.stats
-    if not occurrences or not items.valid:
+    targets, visibility_stats = items.targets, items.stats
+    if not targets or not items.valid:
         return False
 
     refinement = _refinement(inputs)
@@ -659,8 +815,8 @@ def _perform_export(command, items):
     open_after_export = output_inputs.itemById('open_folder_after_export').value
 
     custom_filename = None
-    if len(occurrences) == 1:
-        custom_filename = output_inputs.itemById('custom_filename').value.strip() or occurrences[0].component.name
+    if len(targets) == 1:
+        custom_filename = output_inputs.itemById('custom_filename').value.strip() or targets[0].occurrence.component.name
 
     dialog = UI.createFolderDialog()
     dialog.title = _tr('Select output folder for STL files')
@@ -680,17 +836,18 @@ def _perform_export(command, items):
     successes = []
     failures = []
     manager = design.exportManager
-    for occ in occurrences:
+    for target in targets:
+        occ = target.occurrence
         label = _tr('(unknown occurrence)')
         try:
             label = occ.fullPathName
             filename_base = custom_filename if custom_filename is not None else occ.component.name
-            path, triangles = export_one(manager, occ, folder, taken, refinement, custom, unit_type, filename_suffix, filename_base)
+            path, triangles = export_one(manager, target, folder, taken, refinement, custom, unit_type, filename_suffix, filename_base)
             successes.append((label, os.path.basename(path), triangles))
         except Exception as exc:
             failures.append((label, str(exc)))
 
-    lines = [f'{_tr("Exported: ")}{len(successes)} / {len(occurrences)}{_tr(" visible component instances")}',
+    lines = [f'{_tr("Exported: ")}{len(successes)} / {len(targets)}{_tr(" visible component instances")}',
              f'{_tr("Failed: ")}{len(failures)}',
              f'{_tr("Selected occurrences: ")}{len(selected_roots)}',
              f'{_tr("Parent containers expanded: ")}{visibility_stats["container_occurrences"]}',
@@ -698,6 +855,7 @@ def _perform_export(command, items):
              f'{_tr("Hidden branches skipped: ")}{visibility_stats["hidden_branches"]}',
              f'{_tr("Uninspectable branches skipped: ")}{visibility_stats["uninspectable_branches"]}',
              _tr('Excluded from export: ') + str(len(items.excluded)),
+             _tr('Mode: ') + _tr('Whole assemblies' if items.whole else 'Separate components'),
              '', _tr('Folder: ') + folder]
     if failures:
         lines.extend(['', _tr('Failed components:')])
@@ -706,7 +864,7 @@ def _perform_export(command, items):
             lines.append(_tr('Additional failures: ') + str(len(failures) - 8))
         try:
             with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', prefix='BatchSTL_report_', suffix='.txt', dir=folder, delete=False) as report:
-                report.write('\n'.join(lines[:8] + ['', _tr('SUCCESS')] +
+                report.write('\n'.join(lines[:9] + ['', _tr('SUCCESS')] +
                     [f'{a} -> {b} ({c}{_tr(" triangles")})' for a, b, c in successes] +
                     ['', _tr('FAILED')] + [f'{a}: {b}' for a, b in failures]))
                 report_path = report.name
@@ -853,7 +1011,9 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             selection.addSelectionFilter('Occurrences')
             selection.setSelectionLimits(1, 0)
             # Current selections are used by default in Fusion. Leave that default.
-            inputs.addStringValueInput('format', _tr('Format'), _tr('STL (Binary)')).isReadOnly = True
+            whole = inputs.addBoolValueInput(
+                'whole_assembly', _tr('Export whole assemblies'), True, '', False)
+            whole.tooltip = _tr("Off: separate the parent's own bodies and each child. On: one binary STL per selected assembly, including all visible descendants regardless of split-mode exclusions.")
             unit_dropdown = inputs.addDropDownCommandInput(
                 'unit_type', _tr('Unit Type'), adsk.core.DropDownStyles.TextListDropDownStyle)
             default_unit = _default_unit_name()

@@ -6,7 +6,7 @@ The add-in reads Fusion’s interface language at startup. Both Chinese language
 
 **A batch STL export add-in for Autodesk Fusion**
 
-**Version:** 1.3.1<br>
+**Version:** 1.4.0<br>
 **Original Author:** Kai  
 **Original Development Date:** December 14, 2026  
 **Latest Update:** December 27, 2026
@@ -15,9 +15,9 @@ The add-in reads Fusion’s interface language at startup. Both Chinese language
 
 ## Overview
 
-Select a parent assembly in Fusion and use the export checklist to choose which parts to print. You can leave screws and nuts out of the batch without changing the selection, visibility or structure of your design. Each checked occurrence produces a separate binary STL file.
+Select a parent assembly in Autodesk Fusion and choose which parts to print. Export the parent’s own bodies separately from its children, or keep the whole assembly together. Each checked row produces one binary STL file. The checklist leaves your Fusion selection, visibility and assembly structure intact.
 
-[Download the bundle](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_bundle.zip) · [Download the manual install package](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_ManualInstall.zip) · [Installation and upgrades](#installation)
+[Download the bundle](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.4.0/BatchComponentSTLExport_v1.4.0_bundle.zip) · [Download the manual install package](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.4.0/BatchComponentSTLExport_v1.4.0_ManualInstall.zip) · [Installation and upgrades](#installation)
 
 ## Open the export checklist
 
@@ -31,14 +31,25 @@ In the **Design** workspace, all three shortcuts open the same **Batch Component
 
 To start with several components, select them together and right-click one of the selected nodes. The checklist opens with your selection. If the menu item is missing, finish any active command and right-click a component node. A face or body alone does not show this shortcut.
 
+## Choose how to export assemblies
+
+The **Export whole assemblies** checkbox sits below **Components**. It starts unchecked each time you open the command.
+
+| Setting | What the checklist shows | What each checked row exports |
+| --- | --- | --- |
+| **Off** (default) | A parent with visible bodies of its own gets an **Own bodies** row. Eligible children appear on separate rows, including in nested assemblies. | One STL containing only that component’s own visible solid and mesh bodies. |
+| **On** | Each selected assembly gets one **Whole** row. | One STL containing the assembly’s visible bodies and all visible descendants in their relative positions. |
+
+**Example.** A housing has two solid bodies of its own and a screw as a child component. Leave the checkbox off, keep **Housing · Own bodies ×2** checked, and uncheck the screw. Only the two housing bodies go into `Housing_V1.stl`. Turn the checkbox on and **Whole ×3** includes the screw as well. The number after **×** counts bodies in one file.
+
+**Each mode remembers its own checks.** A screw excluded in split mode is included again in whole mode if it is visible. To leave out individual children, switch back to split mode. With the same selection, your previous checks return.
+
 ## Example — Export three parts from a nine-part assembly
 
-1. Right-click the parent assembly in the Browser and choose **Batch Component STL Export**. If it has nine eligible children, the checklist shows **Selected 9 / 9**.
+1. Right-click the parent assembly in the Browser and choose **Batch Component STL Export**. Leave **Export whole assemblies** unchecked. For a parent with no bodies of its own and nine eligible child parts, the checklist shows **Selected 9 / 9**.
 2. Click **Exclude by name…**. The default keywords are `screw nut bolt 螺钉 螺丝 螺母`. Review the highlighted rows before you apply the change. A name such as `Bracket M3` stays checked because the defaults do not include `M3`.
 3. If the six fasteners match, click **Exclude 6**. The counter changes to **Selected 3 / 9**. You can recheck individual rows or click **Undo**.
 4. Check the three filenames, click **Export Selected**, and choose a destination folder.
-
-The checklist follows the [visibility rules](#2-visibility-based-export). A parent with visible bodies of its own appears as one export target. To export individual children in that case, select those children directly in Fusion.
 
 ## Key Features
 
@@ -46,17 +57,15 @@ The checklist follows the [visibility rules](#2-visibility-based-export). A pare
 
 - Select multiple component occurrences directly in the Fusion graphics viewport.
 - Select multiple component occurrences from the Browser.
-- Export each eligible component occurrence as an independent STL file.
+- Select a parent and a child together without exporting that child twice.
 - Preserve the original assembly and component structure.
 
 ### 2. Visibility-Based Export
 
-- Automatically filter out hidden component occurrences.
-- Recursively evaluate nested component visibility.
-- If a component has its own visible solid or mesh bodies, export that occurrence as one STL. Its children are not exported separately unless you select them explicitly.
-- If it has no visible bodies of its own, check its visible children recursively. Skip empty components and components that contain only sketches.
-- If a parent component is hidden, its entire component branch is excluded, even if individual child visibility settings are enabled.
-- Prevent unintended exports of hidden geometry.
+- A hidden parent hides its entire branch from export. Hidden bodies, empty components and sketch-only parts contribute no geometry.
+- In split mode, a parent with no visible bodies of its own contributes only its eligible children. A parent with bodies and children can be checked independently of its children.
+- In whole mode, the highest selected ancestor covers any selected descendants. Select two independent assemblies to get two files.
+- If a body fails during export, the add-in reports the failure and discards that incomplete file. It never retries a failed subset by exporting the whole parent.
 
 ### 3. Export Checklist
 
@@ -65,7 +74,7 @@ The checklist follows the [visibility rules](#2-visibility-based-export). A pare
 | Include or exclude an item | Click the checkbox or the row. An unchecked row stays visible and is marked **Excluded**. |
 | Select or clear all | Use the checkbox beside **Selected**. A dash means only some rows are checked. |
 | Change a range | Click the first row of the range, then hold **Shift** and click the last row. The last click sets the whole range, including both ends. |
-| Exclude matching names | Click **Exclude by name…** and separate keywords with spaces or commas. The add-in looks for any keyword anywhere in the component name, ignoring case. It checks only currently included rows and ignores the filename suffix. |
+| Exclude matching names | Click **Exclude by name…** and separate keywords with spaces or commas. The add-in looks for any keyword anywhere in the component name, ignoring case. Only checked rows are matched. Parent paths and filename suffixes are ignored. In whole mode, this filters assembly rows only. |
 | Review or reverse a change | Check the highlights and count, then confirm or click **Cancel**. **Undo** reverses checklist changes while the list of occurrences stays the same. |
 
 The checklist tracks each occurrence by its assembly path. Instances with the same component name can be checked independently. Changing the filename suffix keeps your choices. Closing the command clears the checklist.
@@ -104,10 +113,10 @@ The checklist tracks each occurrence by its assembly path. Instances with the sa
 ## Workflow
 
 1. Open the [export checklist](#open-the-export-checklist) from **SOLID → Export**, **Utilities → Add-ins**, or the component context menu. Select any additional visible components in the viewport or Browser.
-2. Set **Unit Type** to match your slicer. Expand **Refinement Settings** if you want to change the default **Medium** mesh quality.
+2. Choose the [assembly mode](#choose-how-to-export-assemblies) and set **Unit Type** to match your slicer. Expand **Refinement Settings** if you want to change the default **Medium** mesh quality.
 3. In **Output**, check the parts you want to export, adjust the filename or suffix, and review the filenames. Up to nine rows are visible at once. Scroll within the list to see more.
 4. Click **Export Selected** and choose a folder. If the button is disabled, check at least one item, finish or cancel any open name filter, and verify any custom refinement values.
-5. Review the counts for exported, failed and excluded items. If a part fails, check the `BatchSTL_report_*.txt` file in the destination folder, correct the problem and retry.
+5. Review the export mode and the counts for exported, failed and excluded items. If a part fails, check the `BatchSTL_report_*.txt` file in the destination folder, correct the problem and retry.
 
 ## Installation
 
@@ -115,7 +124,7 @@ Choose **one** installation method. Both packages include the same English and S
 
 ### Option 1 — Load from your device (Windows and macOS)
 
-1. Download [BatchComponentSTLExport_v1.3.1_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
+1. Download [BatchComponentSTLExport_v1.4.0_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.4.0/BatchComponentSTLExport_v1.4.0_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
 2. In Autodesk Fusion (Fusion 360), press `Shift + S` to open **Scripts and Add-Ins**.
 3. Click the arrow next to **+** at the top of the dialog and choose **Script or add-in from device**.
 4. Open the extracted `BatchComponentSTLExport` folder, select **`BatchComponentSTLExport.py`**, and click **Open**.
@@ -126,7 +135,7 @@ Keep the extracted folder in place. This completes the manual installation. You 
 
 ### Option 2 — Install the bundle
 
-Download [BatchComponentSTLExport_v1.3.1_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_bundle.zip). Extract the ZIP. It already contains the `BatchComponentSTLExport.bundle` folder with `PackageContents.xml` and `Contents` directly inside it. Copy this folder as is, without creating another `.bundle` folder.
+Download [BatchComponentSTLExport_v1.4.0_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.4.0/BatchComponentSTLExport_v1.4.0_bundle.zip). Extract the ZIP. It already contains the `BatchComponentSTLExport.bundle` folder with `PackageContents.xml` and `Contents` directly inside it. Copy this folder as is, without creating another `.bundle` folder.
 
 #### Windows
 
@@ -280,6 +289,12 @@ When reporting an issue, please include:
 The developer will respond as soon as possible.
 
 ## Version History
+
+### v1.4.0 — December 27, 2026
+
+- Split a parent’s own visible bodies from its child components by default. The parent’s own bodies stay together in one STL.
+- Turn on **Export whole assemblies** to export each selected assembly as one file, preserving the relative positions of visible parts.
+- Track exclusions separately for each mode, display body counts in the checklist and include the mode in the export report.
 
 ### v1.3.1 — December 27, 2026
 
