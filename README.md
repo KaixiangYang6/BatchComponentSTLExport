@@ -6,10 +6,10 @@ The add-in reads Fusion’s interface language at startup. Both Chinese language
 
 **A batch STL export add-in for Autodesk Fusion**
 
-**Version:** 1.3.0<br>
+**Version:** 1.3.1<br>
 **Original Author:** Kai  
 **Original Development Date:** December 14, 2026  
-**Latest Update:** December 26, 2026
+**Latest Update:** December 27, 2026
 
 ---
 
@@ -17,11 +17,23 @@ The add-in reads Fusion’s interface language at startup. Both Chinese language
 
 Select a parent assembly in Fusion and use the export checklist to choose which parts to print. You can leave screws and nuts out of the batch without changing the selection, visibility or structure of your design. Each checked occurrence produces a separate binary STL file.
 
-[Download the bundle](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.0/BatchComponentSTLExport_v1.3.0_bundle.zip) · [Download the manual install package](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.0/BatchComponentSTLExport_v1.3.0_ManualInstall.zip) · [Installation and upgrades](#installation)
+[Download the bundle](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_bundle.zip) · [Download the manual install package](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_ManualInstall.zip) · [Installation and upgrades](#installation)
+
+## Open the export checklist
+
+In the **Design** workspace, all three shortcuts open the same **Batch Component STL Export** panel.
+
+| Where | How to open it |
+| --- | --- |
+| **SOLID → Export** | Click the add-in icon in the **Export** panel, just before **Select**. |
+| **Component context menu** | Right-click a component in the Browser and choose **Batch Component STL Export**. If **Save As Mesh** is present, the add-in appears directly below it. |
+| **Utilities → Add-ins** | Use the original toolbar button. |
+
+To start with several components, select them together and right-click one of the selected nodes. The checklist opens with your selection. If the menu item is missing, finish any active command and right-click a component node. A face or body alone does not show this shortcut.
 
 ## Example — Export three parts from a nine-part assembly
 
-1. In the **Design** workspace, open **Utilities → Batch Component STL Export**. Select the parent assembly in the Browser. If it has nine eligible children, the checklist shows **Selected 9 / 9**.
+1. Right-click the parent assembly in the Browser and choose **Batch Component STL Export**. If it has nine eligible children, the checklist shows **Selected 9 / 9**.
 2. Click **Exclude by name…**. The default keywords are `screw nut bolt 螺钉 螺丝 螺母`. Review the highlighted rows before you apply the change. A name such as `Bracket M3` stays checked because the defaults do not include `M3`.
 3. If the six fasteners match, click **Exclude 6**. The counter changes to **Selected 3 / 9**. You can recheck individual rows or click **Undo**.
 4. Check the three filenames, click **Export Selected**, and choose a destination folder.
@@ -91,7 +103,7 @@ The checklist tracks each occurrence by its assembly path. Instances with the sa
 
 ## Workflow
 
-1. Open **Batch Component STL Export** from **Utilities** in the **Design** workspace. Select visible component occurrences in the viewport or Browser. Select the component nodes that contain the bodies you want to export.
+1. Open the [export checklist](#open-the-export-checklist) from **SOLID → Export**, **Utilities → Add-ins**, or the component context menu. Select any additional visible components in the viewport or Browser.
 2. Set **Unit Type** to match your slicer. Expand **Refinement Settings** if you want to change the default **Medium** mesh quality.
 3. In **Output**, check the parts you want to export, adjust the filename or suffix, and review the filenames. Up to nine rows are visible at once. Scroll within the list to see more.
 4. Click **Export Selected** and choose a folder. If the button is disabled, check at least one item, finish or cancel any open name filter, and verify any custom refinement values.
@@ -103,7 +115,7 @@ Choose **one** installation method. Both packages include the same English and S
 
 ### Option 1 — Load from your device (Windows and macOS)
 
-1. Download [BatchComponentSTLExport_v1.3.0_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.0/BatchComponentSTLExport_v1.3.0_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
+1. Download [BatchComponentSTLExport_v1.3.1_ManualInstall.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_ManualInstall.zip) and extract the entire ZIP to a permanent location. Keep the Python file, manifest, and `resources` folder together.
 2. In Autodesk Fusion (Fusion 360), press `Shift + S` to open **Scripts and Add-Ins**.
 3. Click the arrow next to **+** at the top of the dialog and choose **Script or add-in from device**.
 4. Open the extracted `BatchComponentSTLExport` folder, select **`BatchComponentSTLExport.py`**, and click **Open**.
@@ -114,7 +126,7 @@ Keep the extracted folder in place. This completes the manual installation. You 
 
 ### Option 2 — Install the bundle
 
-Download [BatchComponentSTLExport_v1.3.0_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.0/BatchComponentSTLExport_v1.3.0_bundle.zip). Extract the ZIP. It already contains the `BatchComponentSTLExport.bundle` folder with `PackageContents.xml` and `Contents` directly inside it. Copy this folder as is, without creating another `.bundle` folder.
+Download [BatchComponentSTLExport_v1.3.1_bundle.zip](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_bundle.zip). Extract the ZIP. It already contains the `BatchComponentSTLExport.bundle` folder with `PackageContents.xml` and `Contents` directly inside it. Copy this folder as is, without creating another `.bundle` folder.
 
 #### Windows
 
@@ -158,7 +170,7 @@ Use Finder's **Go to Folder** command (**Command + Shift + G**) to open this loc
 #### Launch the Add-In
 
 1. Restart Autodesk Fusion after copying the bundle.
-2. Open **Scripts and Add-Ins** using `Shift + S`, or open it from the **Utilities** workspace.
+2. Open **Scripts and Add-Ins** using `Shift + S`, or open it from **Utilities → Add-ins** in the **Design** workspace.
 3. Under **Type**, select **Add-ins**.
 4. Locate **Batch Component STL Export** and click **Run** if it has not started automatically.
 5. Enable **Run on Startup** if you want the add-in to load automatically when Fusion starts.
@@ -268,6 +280,12 @@ When reporting an issue, please include:
 The developer will respond as soon as possible.
 
 ## Version History
+
+### v1.3.1 — December 27, 2026
+
+- Open the existing export checklist directly from the new **Export** panel on the **SOLID** tab.
+- Right-click one or more selected components to open the checklist with those components already selected.
+- Keep the **Utilities → Add-ins** shortcut. Stopping the add-in removes its shortcuts and the empty Export panel.
 
 ### v1.3.0 — December 26, 2026
 

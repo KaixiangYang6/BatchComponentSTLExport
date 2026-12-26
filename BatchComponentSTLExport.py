@@ -1,4 +1,4 @@
-# Batch Component STL Export 1.3.0
+# Batch Component STL Export 1.3.1
 import adsk.core
 import adsk.fusion
 import os
@@ -15,10 +15,14 @@ from pathlib import Path
 CMD_ID = 'Local_BatchComponentSTLExport_v1'
 CMD_NAME = 'Batch Component STL Export'
 PANEL_ID = 'SolidScriptsAddinsPanel'
+SOLID_PANEL_ID = 'Local_BatchComponentSTLExport_ExportPanel'
+SOLID_TAB_ID = 'SolidTab'
+MESH_COMMAND_ID = 'FusionSaveAsSTLCommand'
 WORKSPACE_ID = 'FusionSolidEnvironment'
 APP = None
 UI = None
 _handlers = []
+_menu_handler = None
 _sessions = {}
 _last_folder = ''
 DEFAULT_REFINEMENT = 'Medium'
@@ -38,6 +42,7 @@ _ZH = {
     "Excluded from export: ": "本次排除：",
     "Edit the name when exactly one item is checked. The suffix is added automatically.": "仅勾选一项时可编辑文件名。插件会自动追加后缀。",
     "Batch Component STL Export": "批量导出部件 STL",
+    "Export": "导出",
     "Close": "关闭",
     "Components": "部件",
     "Select component instances in the Browser or graphics window (not Bodies). Select visible components with solid or mesh bodies, or assemblies containing them.": "请在浏览器或绘图区选择包含可见实体或网格的部件或装配。请选中部件节点，不要直接选择实体。",
@@ -912,36 +917,101 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             _show_error(traceback.format_exc())
 
 
-def _panel():
+class _ComponentMenu(adsk.core.MarkingMenuEventHandler):
+    """Extend the linear component menu without replacing Fusion's native commands."""
+    def __init__(self, definition):
+        super().__init__()
+        self.definition = definition
+
+    def notify(self, args):
+        try:
+            if UI.activeCommand != 'SelectCommand' or UI.activeWorkspace.id != WORKSPACE_ID:
+                return
+            if not any(adsk.fusion.Occurrence.cast(entity) for entity in args.selectedEntities):
+                return
+            menu = args.linearMarkingMenu
+            if not menu:
+                return
+            controls = menu.controls
+            if controls.itemById(CMD_ID):
+                return
+            if controls.itemById(MESH_COMMAND_ID):
+                controls.addCommand(self.definition, MESH_COMMAND_ID, False)
+            else:
+                controls.addCommand(self.definition)
+        except Exception:
+            # Never interrupt a native context menu with a modal error dialog.
+            APP.log(traceback.format_exc())
+
+
+def _solid_panel(workspace, create=False):
+    tab = workspace.toolbarTabs.itemById(SOLID_TAB_ID)
+    if not tab:
+        return None
+    panels = tab.toolbarPanels
+    panel = panels.itemById(SOLID_PANEL_ID)
+    if create and not panel:
+        if panels.itemById('SelectPanel'):
+            panel = panels.add(SOLID_PANEL_ID, _tr('Export'), 'SelectPanel', True)
+        else:
+            panel = panels.add(SOLID_PANEL_ID, _tr('Export'))
+    return panel
+
+
+def _add_button(panel, definition):
+    control = panel.controls.addCommand(definition)
+    control.isPromotedByDefault = True
+    control.isPromoted = True
+
+
+def _remove_ui():
+    global _menu_handler
+    if _menu_handler:
+        UI.markingMenuDisplaying.remove(_menu_handler)
+        _menu_handler = None
     workspace = UI.workspaces.itemById(WORKSPACE_ID)
-    return workspace.toolbarPanels.itemById(PANEL_ID) if workspace else None
+    if workspace:
+        utilities = workspace.toolbarPanels.itemById(PANEL_ID)
+        solid = _solid_panel(workspace)
+        for panel in (utilities, solid):
+            control = panel.controls.itemById(CMD_ID) if panel else None
+            if control:
+                control.deleteMe()
+        if solid and solid.controls.count == 0:
+            solid.deleteMe()
+    definition = UI.commandDefinitions.itemById(CMD_ID)
+    if definition:
+        definition.deleteMe()
+    _handlers.clear()
 
 
 def run(context):
-    global APP, UI, CMD_NAME, _chinese
+    global APP, UI, CMD_NAME, _chinese, _menu_handler
     try:
         APP = adsk.core.Application.get()
         UI = APP.userInterface
         _chinese = _uses_chinese(APP)
         CMD_NAME = _tr('Batch Component STL Export')
-        panel = _panel()
+        _remove_ui()
+        workspace = UI.workspaces.itemById(WORKSPACE_ID)
+        panel = workspace.toolbarPanels.itemById(PANEL_ID) if workspace else None
         if not panel:
             raise RuntimeError(_tr('Design > Utilities > Add-Ins toolbar panel was not found.'))
-        existing = panel.controls.itemById(CMD_ID)
-        if existing:
-            existing.deleteMe()
-        definition = UI.commandDefinitions.itemById(CMD_ID)
-        if definition:
-            definition.deleteMe()
-        _handlers.clear()
         resources = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'resources')
         definition = UI.commandDefinitions.addButtonDefinition(CMD_ID, CMD_NAME, _tr('Export selected components to independent local STL files.'), resources)
         created = _Created()
         _handlers.append(created)
         definition.commandCreated.add(created)
-        control = panel.controls.addCommand(definition)
-        control.isPromotedByDefault = True
-        control.isPromoted = True
+        _add_button(panel, definition)
+        # Some design environments omit SOLID. Keep the other entries available.
+        try:
+            solid = _solid_panel(workspace, create=True)
+            if solid:
+                _add_button(solid, definition)
+        except Exception:
+            APP.log(traceback.format_exc())
+        _menu_handler = _ComponentMenu(definition)
+        UI.markingMenuDisplaying.add(_menu_handler)
     except Exception:
         _show_error(traceback.format_exc())
 
@@ -949,13 +1019,7 @@ def run(context):
 def stop(context):
     try:
         if UI:
-            panel = _panel()
-            control = panel.controls.itemById(CMD_ID) if panel else None
-            if control:
-                control.deleteMe()
-            definition = UI.commandDefinitions.itemById(CMD_ID)
-            if definition:
-                definition.deleteMe()
+            _remove_ui()
     except Exception:
         _show_error(traceback.format_exc())
     finally:

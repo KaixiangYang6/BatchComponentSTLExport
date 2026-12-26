@@ -1,12 +1,24 @@
 # 批量导出部件 STL
 
-**Batch Component STL Export v1.3.0** · Autodesk Fusion · Windows 和 macOS
+**Batch Component STL Export v1.3.1** · Autodesk Fusion · Windows 和 macOS
 
 选中父级装配后，直接在导出清单里勾选需要打印的结构件，取消勾选螺丝、螺母等紧固件。每个勾选的部件实例会分别生成一个二进制 STL 文件。清单中的操作不会改变 Fusion 里的选择、可见性或装配结构。
 
-[下载 Bundle 安装包](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.0/BatchComponentSTLExport_v1.3.0_bundle.zip) · [下载手动安装包](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.0/BatchComponentSTLExport_v1.3.0_ManualInstall.zip) · [English](README.md)
+[下载 Bundle 安装包](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_bundle.zip) · [下载手动安装包](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_ManualInstall.zip) · [English](README.md)
 
 **语言设置**　插件启动时读取 Fusion 的界面语言。简体和繁体中文环境均显示简体中文，其他语言环境显示英文。切换 Fusion 语言后请重新启动 Fusion。无需另装语言包。
+
+## 打开导出清单
+
+在 Fusion 的“设计”工作区，以下三个入口都能打开 **批量导出部件 STL** 面板。
+
+| 入口 | 操作 |
+| --- | --- |
+| **实体（SOLID）→ 导出（Export）** | 点击“选择（Select）”左侧“导出”面板中的插件图标。 |
+| **部件右键菜单** | 在左侧浏览器中右键点击部件，选择 **批量导出部件 STL**。如果菜单里有 **另存为网格（Save As Mesh）**，插件入口就在它下方。 |
+| **实用程序（Utilities）→ 附加模块（Add-ins）** | 点击原有的插件图标。 |
+
+要一次导出多个部件，可以先多选，再右键点击其中一个。打开清单时会沿用这次选择。如果右键菜单里没有插件，请先结束当前命令，再右键点击部件节点。只选中面或实体时不会显示该入口。
 
 ## 安装与升级
 
@@ -14,7 +26,7 @@
 
 ### 方式一　安装 Bundle
 
-1. 下载 [Bundle 安装包](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.0/BatchComponentSTLExport_v1.3.0_bundle.zip) 并解压，得到 `BatchComponentSTLExport.bundle`。
+1. 下载 [Bundle 安装包](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_bundle.zip) 并解压，得到 `BatchComponentSTLExport.bundle`。
 2. 将整个 `.bundle` 文件夹复制到对应目录。不要单独复制 `Contents`，也不要再套一层同名文件夹。
 3. 启动 Fusion，按 `Shift + S` 打开脚本和附加模块管理器，找到 `BatchComponentSTLExport`，打开运行开关。需要自动加载时，勾选启动时运行。
 
@@ -28,14 +40,14 @@ Windows 可将路径粘贴到文件资源管理器地址栏。macOS 在访达中
 
 ### 方式二　从本机加载 Python 插件
 
-1. 下载 [手动安装包](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.0/BatchComponentSTLExport_v1.3.0_ManualInstall.zip)，完整解压到长期保留的位置。
+1. 下载 [手动安装包](https://github.com/KaixiangYang6/BatchComponentSTLExport/releases/download/v1.3.1/BatchComponentSTLExport_v1.3.1_ManualInstall.zip)，完整解压到长期保留的位置。
 2. 在 Fusion 中按 `Shift + S`，点击 **+** 旁的下拉箭头，选择从设备加载脚本或附加模块（Script or add-in from device）。
 3. 打开解压后的 `BatchComponentSTLExport` 文件夹，选择 `BatchComponentSTLExport.py`。保留同目录的清单文件和 `resources` 文件夹。
 4. 打开该插件的运行开关，按需勾选启动时运行。
 
 ## 示例　从 9 个部件中只导出 3 个结构件
 
-1. 在“设计”工作区打开 **实用程序 → 批量导出部件 STL**，在浏览器中选中父级装配。假设清单列出 9 个可导出的子部件，顶部会显示 **已勾选 9 / 9**。
+1. 在左侧浏览器中右键点击父级装配，选择 **批量导出部件 STL**。假设清单列出 9 个可导出的子部件，顶部会显示 **已勾选 9 / 9**。
 2. 点击 **按名称排除…**。默认关键词为 `螺钉 螺丝 螺母 screw nut bolt`。先检查高亮的行。默认关键词不含 `M3`，因此 `前桥 M3 打印孔` 这样的结构件会保留勾选。
 3. 如果高亮的是 6 个紧固件，点击 **排除 6 项**。此时清单显示 **已勾选 3 / 9**。如有误选，可以单独重新勾选，也可以点击 **撤销**。
 4. 核对 3 个文件名，点击 **导出选中部件**，选择输出文件夹。
@@ -56,8 +68,8 @@ Windows 可将路径粘贴到文件资源管理器地址栏。macOS 在访达中
 
 ## 导出步骤
 
-1. 在设计工作区的实用程序工具栏打开 **批量导出部件 STL**。
-2. 在画布或左侧浏览器中选择部件实例。若点选实体后没有反应，请改选浏览器中的部件节点。
+1. 从 **实体 → 导出**、**实用程序 → 附加模块** 或部件右键菜单打开 **批量导出部件 STL**。
+2. 核对已选部件。需要增加部件时，可在画布或左侧浏览器中继续选择部件实例。
 3. 确认**输出单位**。用于 3D 打印时，请与切片软件的单位保持一致。
 4. **网格精度设置**默认折叠，精度为“中”。展开后可选高、中、低或自定义。自定义长度使用毫米，角度使用度，所有参数都要大于零，法线偏差不超过 180 度，长宽比不小于 1。
 5. 在 **输出** 清单里勾选要导出的部件。即使最初选中了整个装配，只要清单中仅勾选一项，就能修改 **文件名**。后缀默认是 `V1`，例如 `外壳_V1.stl`。清空后缀即可导出 `外壳.stl`。
@@ -74,6 +86,7 @@ Windows 可将路径粘贴到文件资源管理器地址栏。macOS 在访达中
 
 ## 版本记录
 
+- **v1.3.1**　新增 SOLID 工具栏的“导出”面板和部件右键菜单入口，支持直接带入单选或多选的部件。保留实用程序中的原有入口。
 - **v1.3.0**　新增导出清单，支持逐项勾选、全选、Shift 连选、按名称预览排除和撤销。勾选数量与文件名实时更新，导出结果显示排除数量。
 - **v1.2.4**　新增简体中文界面、按钮、导出结果和失败报告，自动跟随 Fusion 语言。
 - **v1.2.3**　面板随内容调整高度，精度设置默认折叠。

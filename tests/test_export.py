@@ -20,7 +20,7 @@ class ExportTests(unittest.TestCase):
     def setUp(self):
         cast = Obj(cast=lambda value: value)
         core = Obj(HTMLEventArgs=cast, DialogResults=Obj(DialogOK=1))
-        for event in ('InputChanged', 'ValidateInputs', 'HTML', 'Command', 'CommandCreated'):
+        for event in ('InputChanged', 'ValidateInputs', 'HTML', 'Command', 'CommandCreated', 'MarkingMenu'):
             setattr(core, event + 'EventHandler', object)
         fusion = Obj(Occurrence=cast, Design=cast, DistanceUnits=Obj(MillimeterDistanceUnits=1))
         with patch.dict(sys.modules, {'adsk': Obj(core=core, fusion=fusion),
@@ -43,6 +43,53 @@ class ExportTests(unittest.TestCase):
             for key in (*self.env['UNIT_ENUM_NAMES'], 'Low', 'Medium', 'High', 'Custom'):
                 self.assertEqual(self.env['_option_key'](tr(key)), key)
         self.assertFalse(self.env['_uses_chinese'](Obj()))
+
+    def test_component_menu_scope_position_and_duplicates(self):
+        env = self.env
+        ui = Obj(activeCommand='SelectCommand', activeWorkspace=Obj(id=env['WORKSPACE_ID']))
+        env['UI'] = ui
+        env['adsk'].fusion.Occurrence.cast = lambda e: e if hasattr(e, 'component') else None
+        definition = Obj(id=env['CMD_ID'])
+        handler = env['_ComponentMenu'](definition)
+        native = {env['MESH_COMMAND_ID']: object()}
+        controls = Obj(itemById=native.get, addCommand=Mock())
+        args = Obj(selectedEntities=[], linearMarkingMenu=Obj(controls=controls))
+        handler.notify(args)
+        args.selectedEntities = [object()]
+        handler.notify(args)
+        args.selectedEntities = [self.frame]
+        ui.activeCommand = 'Extrude'
+        handler.notify(args)
+        ui.activeCommand = 'SelectCommand'
+        ui.activeWorkspace.id = 'OtherWorkspace'
+        handler.notify(args)
+        controls.addCommand.assert_not_called()
+        ui.activeWorkspace.id = env['WORKSPACE_ID']
+        handler.notify(args)
+        native[definition.id] = object()
+        handler.notify(args)
+        controls.addCommand.assert_called_once_with(definition, env['MESH_COMMAND_ID'], False)
+        native.clear()
+        controls.addCommand.reset_mock()
+        args.selectedEntities = [self.frame, self.logo]
+        handler.notify(args)
+        controls.addCommand.assert_called_once_with(definition)
+
+    def test_solid_panel_placement_and_translation(self):
+        env = self.env
+        env['_chinese'] = True
+        panels = Mock()
+        existing = {'SelectPanel': object()}
+        panels.itemById.side_effect = existing.get
+        tab = Obj(toolbarPanels=panels)
+        ws = Obj(toolbarTabs=Obj(itemById={'SolidTab': tab}.get))
+        self.assertIsNone(env['_solid_panel'](ws))
+        panels.add.assert_not_called()
+        existing[env['SOLID_PANEL_ID']] = env['_solid_panel'](ws, create=True)
+        env['_solid_panel'](ws, create=True)
+        panels.add.assert_called_once_with(env['SOLID_PANEL_ID'], '导出', 'SelectPanel', True)
+        ws.toolbarTabs.itemById = lambda key: None
+        self.assertIsNone(env['_solid_panel'](ws, create=True))
 
     def test_preview_budget(self):
         layout = self.env['_panel_layout']
