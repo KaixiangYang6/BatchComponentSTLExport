@@ -1,7 +1,8 @@
-# Batch Component STL Export 1.2.4
+# Batch Component STL Export 1.3.0
 import adsk.core
 import adsk.fusion
 import os
+import json
 import math
 import re
 import struct
@@ -34,6 +35,8 @@ CUSTOM_FIELDS = ('surface', 'normal', 'edge', 'ratio')
 
 _chinese = False
 _ZH = {
+    "Excluded from export: ": "本次排除：",
+    "Edit the name when exactly one item is checked. The suffix is added automatically.": "仅勾选一项时可编辑文件名。插件会自动追加后缀。",
     "Batch Component STL Export": "批量导出部件 STL",
     "Close": "关闭",
     "Components": "部件",
@@ -502,39 +505,82 @@ def _preview_filenames(occurrences, selection_count, custom_filename, suffix_val
     return names
 
 
-def _refresh_export_controls(inputs, reset_name=False):
-    """Use the same resolved targets for renaming, preview and native button state."""
-    selection = inputs.itemById('components')
-    output = inputs.itemById('output').children
-    button = output.itemById('export_button')
-    valid = False
-    try:
-        targets, _ = _resolve_visible_export_targets(_selected_occurrences(selection))
-        count = selection.selectionCount
-        filename = output.itemById('custom_filename')
-        can_customize = count == 1 and len(targets) == 1
-        if can_customize and not filename.isEnabled:
-            reset_name = True
-        if filename.isEnabled != can_customize:
-            filename.isEnabled = can_customize
-        if can_customize and reset_name:
-            filename.value = targets[0].component.name
-        names = _preview_filenames(targets, count, filename.value,
-                                   output.itemById('filename_suffix').value)
-        preview = output.itemById('file_list_preview')
-        text = '\n'.join(names)
-        if preview.text != text:
-            preview.text = text
-        if targets and _refinement(inputs) == 'Custom':
-            try:
-                _custom_values(inputs)
-            except ValueError:
-                return False
-        valid = bool(targets)
-        return valid
-    finally:
-        if button.isEnabled != valid:
-            button.isEnabled = valid
+class _ExportList:
+    """One command session. Keep exclusions by assembly path, never by filename."""
+    def __init__(self):
+        self.keys = []
+        self.excluded = set()
+        self.owner = None
+        self.revision = 0
+        self.last_view = None
+        self.payload = ''
+        self.valid = False
+        self.refreshing = False
+
+    def refresh(self, inputs, push=True, reset=False):
+        if self.refreshing:
+            return self.valid
+        self.refreshing = True
+        try:
+            self.roots = _selected_occurrences(inputs.itemById('components'))
+            candidates, self.stats = _resolve_visible_export_targets(self.roots)
+            self.keys = [_occurrence_key(o) for o in candidates]
+            self.excluded.intersection_update(self.keys)
+            self.targets = [o for k, o in zip(self.keys, candidates) if k not in self.excluded]
+            output = inputs.itemById('output').children
+            filename = output.itemById('custom_filename')
+            single = len(self.targets) == 1
+            if filename.isEnabled != single:
+                filename.isEnabled = single
+            if single:
+                key = _occurrence_key(self.targets[0])
+                if self.owner != key:
+                    self.owner = key
+                    filename.value = self.targets[0].component.name
+            elif self.owner not in self.keys:
+                self.owner = None
+            if not single and filename.value:
+                self.owner = None
+                filename.value = ''
+
+            suffix = output.itemById('filename_suffix').value
+            names = iter(_preview_filenames(self.targets, len(self.targets), filename.value, suffix))
+            rows = []
+            for k, occ in zip(self.keys, candidates):
+                name = occ.component.name
+                rows.append([k, name, next(names) if k not in self.excluded else None])
+            valid = bool(self.targets)
+            if valid and _refinement(inputs) == 'Custom':
+                try:
+                    _custom_values(inputs)
+                except ValueError:
+                    valid = False
+            self.valid = valid
+            view = (rows, valid)
+            changed = self.last_view != view
+            if changed:
+                self.revision += 1
+                self.last_view = view
+                self.payload = json.dumps(dict(revision=self.revision, rows=rows, valid=valid),
+                                          ensure_ascii=False, separators=(',', ':'))
+            if push and (changed or reset):
+                try:
+                    # A new selection can recover a lost bridge response even if
+                    # its resolved export list is identical to the previous one.
+                    action = 'reset_selection' if reset else 'list_state'
+                    output.itemById('export_button').sendInfoToHTML(action, self.payload)
+                except Exception:
+                    # The browser also fetches the current snapshot on page load.
+                    self.last_view = None
+            return valid
+        finally:
+            self.refreshing = False
+
+    def update(self, excluded):
+        if not isinstance(excluded, list) or any(type(i) is not int or not 0 <= i < len(self.keys)
+                                                 for i in excluded):
+            raise ValueError('Invalid selection')
+        self.excluded = {self.keys[i] for i in excluded}
 
 
 class _Changed(adsk.core.InputChangedEventHandler):
@@ -556,13 +602,7 @@ class _Changed(adsk.core.InputChangedEventHandler):
                 return
             if key == 'refinement' or (key == 'components' and _refinement(inputs) != 'Custom'):
                 _show_refinement(inputs, _refinement(inputs))
-            _refresh_export_controls(inputs, reset_name=key == 'components')
-            if key == 'components' and not self.exporter.busy:
-                # Recover even if Fusion lost a previous HTML promise response.
-                try:
-                    inputs.itemById('output').children.itemById('export_button').sendInfoToHTML('reset_export', '')
-                except Exception:
-                    pass  # Browser may still be loading.
+            self.exporter.items.refresh(inputs, reset=key == 'components' and not self.exporter.busy)
         except Exception:
             _show_error(traceback.format_exc())
         finally:
@@ -570,13 +610,13 @@ class _Changed(adsk.core.InputChangedEventHandler):
 
 
 class _Validate(adsk.core.ValidateInputsEventHandler):
-    def __init__(self, command):
+    def __init__(self, exporter):
         super().__init__()
-        self.command = command
+        self.exporter = exporter
 
     def notify(self, args):
         try:
-            args.areInputsValid = _refresh_export_controls(self.command.commandInputs)
+            args.areInputsValid = self.exporter.items.refresh(self.exporter.command.commandInputs)
         except Exception:
             args.areInputsValid = False
 
@@ -592,7 +632,7 @@ def _open_output_folder(folder):
         subprocess.Popen(['xdg-open', folder])
 
 
-def _perform_export(command):
+def _perform_export(command, items):
     """Run the folder-picker and export workflow without terminating the command panel."""
     global _last_folder
     design = adsk.fusion.Design.cast(APP.activeProduct)
@@ -601,24 +641,9 @@ def _perform_export(command):
         return False
 
     inputs = command.commandInputs
-    selected = inputs.itemById('components')
-    selected_roots = _selected_occurrences(selected)
-    if not selected_roots:
-        _show_error(_tr('Select at least one component occurrence in the Browser or graphics window.'))
-        return False
-
-    occurrences, visibility_stats = _resolve_visible_export_targets(selected_roots)
-    if not occurrences:
-        message = (
-            f'{_tr("No visible solid or mesh bodies were found. Sketches cannot be exported as STL.")}\n\n'
-            f'{_tr("Selected occurrences: ")}{len(selected_roots)}\n'
-            f'{_tr("Hidden branches skipped: ")}{visibility_stats["hidden_branches"]}\n'
-            f'{_tr("Empty or sketch-only leaves skipped: ")}{visibility_stats["empty_occurrences"]}\n'
-            f'{_tr("Parent containers expanded: ")}{visibility_stats["container_occurrences"]}\n'
-            f'{_tr("Uninspectable branches skipped: ")}{visibility_stats["uninspectable_branches"]}\n\n'
-            + _tr('A hidden selected parent suppresses its entire descendant branch, even when a child light bulb is on.')
-        )
-        UI.messageBox(message, CMD_NAME)
+    selected_roots = items.roots
+    occurrences, visibility_stats = items.targets, items.stats
+    if not occurrences or not items.valid:
         return False
 
     refinement = _refinement(inputs)
@@ -628,10 +653,8 @@ def _perform_export(command):
     filename_suffix = output_inputs.itemById('filename_suffix').value
     open_after_export = output_inputs.itemById('open_folder_after_export').value
 
-    # Full filename override is available only when the user selected exactly one
-    # occurrence and that selection resolves to exactly one export target.
     custom_filename = None
-    if selected.selectionCount == 1 and len(occurrences) == 1:
+    if len(occurrences) == 1:
         custom_filename = output_inputs.itemById('custom_filename').value.strip() or occurrences[0].component.name
 
     dialog = UI.createFolderDialog()
@@ -669,6 +692,7 @@ def _perform_export(command):
              f'{_tr("Empty or sketch-only leaves skipped: ")}{visibility_stats["empty_occurrences"]}',
              f'{_tr("Hidden branches skipped: ")}{visibility_stats["hidden_branches"]}',
              f'{_tr("Uninspectable branches skipped: ")}{visibility_stats["uninspectable_branches"]}',
+             _tr('Excluded from export: ') + str(len(items.excluded)),
              '', _tr('Folder: ') + folder]
     if failures:
         lines.extend(['', _tr('Failed components:')])
@@ -677,7 +701,7 @@ def _perform_export(command):
             lines.append(_tr('Additional failures: ') + str(len(failures) - 8))
         try:
             with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', prefix='BatchSTL_report_', suffix='.txt', dir=folder, delete=False) as report:
-                report.write('\n'.join(lines[:7] + ['', _tr('SUCCESS')] +
+                report.write('\n'.join(lines[:8] + ['', _tr('SUCCESS')] +
                     [f'{a} -> {b} ({c}{_tr(" triangles")})' for a, b, c in successes] +
                     ['', _tr('FAILED')] + [f'{a}: {b}' for a, b in failures]))
                 report_path = report.name
@@ -701,42 +725,37 @@ class _HTMLExport(adsk.core.HTMLEventHandler):
     def __init__(self, command):
         super().__init__()
         self.command = command
+        self.items = _ExportList()
         self.busy = False
 
     def notify(self, args):
+        event = adsk.core.HTMLEventArgs.cast(args)
         if self.busy:
-            args.returnData = 'BUSY'
+            event.returnData = 'BUSY'
             return
-        html_args = None
-        started = False
+        if event.browserCommandInput and event.browserCommandInput.id != 'export_button':
+            return
+        self.busy = True
         try:
-            html_args = adsk.core.HTMLEventArgs.cast(args)
-            if html_args.action != 'export_selected':
-                return
-            browser_input = html_args.browserCommandInput
-            if browser_input and browser_input.id != 'export_button':
-                return
-            self.busy = True
-            started = True
-            result = _perform_export(self.command)
-            # A non-empty response is required by Fusion's HTML bridge.
-            html_args.returnData = 'OK' if result else 'NO_EXPORT'
+            inputs = self.command.commandInputs
+            self.items.refresh(inputs, push=False)
+            if event.action in ('set_excluded', 'export_selected'):
+                request = json.loads(event.data)
+                # Never apply positions from a previous selection or export stale rows.
+                if request.get('revision') != self.items.revision:
+                    event.returnData = 'STALE'
+                    return
+                if event.action == 'set_excluded':
+                    self.items.update(request['excluded'])
+                elif self.items.valid:
+                    _perform_export(self.command, self.items)
+                self.items.refresh(inputs, push=False)
+            event.returnData = self.items.payload
         except Exception:
-            if html_args:
-                try:
-                    html_args.returnData = 'ERROR'
-                except Exception:
-                    pass
+            event.returnData = 'ERROR'
             _show_error(traceback.format_exc())
         finally:
-            if started:
-                self.busy = False
-                try:
-                    _refresh_export_controls(self.command.commandInputs)
-                except Exception:
-                    # The command may have closed while the folder dialog was open.
-                    if self.command.isValid:
-                        APP.log(traceback.format_exc())
+            self.busy = False
 
 
 class _Destroy(adsk.core.CommandEventHandler):
@@ -749,41 +768,50 @@ class _Destroy(adsk.core.CommandEventHandler):
 
 
 def _panel_layout(viewport_height, expanded=False):
-    """Budget for controls and preview rows. Let Fusion measure the native height."""
+    """Budget for native controls, checklist rows and the fixed export action."""
     if viewport_height <= 0:
-        return 0, 3, True
+        return 0, 3
     limit = round(viewport_height * PANEL_HEIGHT_RATIO)
     # Fusion can restore the top edge below the ViewCube on expansion.
     budget = min(limit, round(viewport_height * 0.78))
-    # Estimates include the title, footer, action button and native row padding.
+    # The browser contains its own header, a scrollable list and the export action.
     fixed = 420 + (190 if expanded else 0)
-    show_notice = budget >= fixed + 22
-    if not show_notice:
-        fixed -= 36
-    rows = max(1, min(9, (budget - fixed) // 22))
-    return limit, rows, show_notice
+    rows = max(2, min(9, (budget - fixed) // 24))
+    return limit, rows
+
+
+def _browser_height(rows):
+    return 84 + 24 * rows
+
+
+def _viewport_height():
+    try:
+        return APP.activeViewport.height
+    except Exception:
+        return 0
 
 
 def _apply_panel_layout(command, initial=False):
-    try:
-        viewport_height = APP.activeViewport.height
-    except Exception:
-        viewport_height = 0
+    viewport_height = _viewport_height()
     inputs = command.commandInputs
     group = inputs.itemById('refinement_settings')
     if initial:
         group.isExpanded = False
-    limit, rows, show_notice = _panel_layout(viewport_height, group.isExpanded)
+    limit, rows = _panel_layout(viewport_height, group.isExpanded)
     output = inputs.itemById('output')
-    preview = output.children.itemById('file_list_preview')
-    notice = output.children.itemById('overwrite_notice')
-    if notice.isVisible != show_notice:
-        notice.isVisible = show_notice
-    if preview.numRows != rows:
-        preview.numRows = rows
-    # For very small windows even one row may not fit. Cap and allow scrolling.
-    minimum = 406 + (190 if group.isExpanded else 0)
-    height = limit if output.isExpanded and 0 < limit < minimum else 0
+    browser = output.children.itemById('export_button')
+    size = _browser_height(rows)
+    if size != browser.maximumHeight:
+        browser.maximumHeight = size
+    # Limit the compact list even on hosts that cache the initial browser size.
+    if not initial and output.isExpanded:
+        try:
+            browser.sendInfoToHTML('list_height', str(size))
+        except Exception:
+            APP.log(traceback.format_exc())
+    # Measured native controls including the dialog title and Close row.
+    chrome = 317 + (187 if group.isExpanded else 0)
+    height = min(limit, chrome + size) if output.isExpanded else 0
     if not command.setDialogSize(400, height) and limit:
         command.setDialogSize(400, limit)
 
@@ -845,16 +873,10 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             output.isExpanded = True
             filename_input = output.children.addStringValueInput(
                 'custom_filename', _tr('File Name'), '')
-            filename_input.tooltip = _tr('Enabled only when exactly one component occurrence is selected. Enter the complete file name without .stl; an optional .stl extension is accepted. The suffix is appended afterward.')
+            filename_input.tooltip = _tr('Edit the name when exactly one item is checked. The suffix is added automatically.')
             suffix_input = output.children.addStringValueInput(
                 'filename_suffix', _tr('Filename Suffix'), 'V1')
             suffix_input.tooltip = _tr('Appended to the file name, for example RobotHead_V1.stl. Always available. Leave blank to omit the suffix.')
-            file_list = output.children.addTextBoxCommandInput(
-                'file_list_preview', _tr('Files to be exported'), '', 9, True)
-            file_list.isFullWidth = True
-            overwrite_notice = output.children.addTextBoxCommandInput(
-                'overwrite_notice', '', _tr('Existing files are never overwritten.'), 1, True)
-            overwrite_notice.isFullWidth = True
             open_folder = output.children.addBoolValueInput(
                 'open_folder_after_export', _tr('Open output folder after export'), True, '', False)
             open_folder.tooltip = _tr('Automatically open the selected output folder after at least one STL has been exported successfully.')
@@ -865,11 +887,13 @@ class _Created(adsk.core.CommandCreatedEventHandler):
                                           'resources', 'export_button.html')).resolve().as_uri()
             if _chinese:
                 html_path += '#zh-CN'
+            rows = _panel_layout(_viewport_height())[1]
             export_button = output.children.addBrowserCommandInput(
-                'export_button', '', html_path, 50, 50)
+                'export_button', '', html_path, _browser_height(2), _browser_height(rows))
             export_button.isFullWidth = True
             export_button.tooltip = _tr('Export selected components. Existing files are never overwritten.')
-            _refresh_export_controls(inputs, reset_name=True)
+            exporter = _HTMLExport(cmd)
+            exporter.items.refresh(inputs, push=False)
 
             try:
                 _apply_panel_layout(cmd, initial=True)
@@ -877,8 +901,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
                 APP.log(traceback.format_exc())
 
             key = id(cmd)
-            exporter = _HTMLExport(cmd)
-            handlers = [_Changed(cmd, exporter), _Validate(cmd), exporter, _Destroy(key), _FirstActivation()]
+            handlers = [_Changed(cmd, exporter), _Validate(exporter), exporter, _Destroy(key), _FirstActivation()]
             _sessions[key] = handlers
             cmd.inputChanged.add(handlers[0])
             cmd.validateInputs.add(handlers[1])

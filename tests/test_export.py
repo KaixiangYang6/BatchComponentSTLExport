@@ -1,5 +1,6 @@
 """Regression checks that run without a Fusion installation."""
 import runpy
+import json
 import sys
 import tempfile
 import unittest
@@ -46,49 +47,53 @@ class ExportTests(unittest.TestCase):
     def test_preview_budget(self):
         layout = self.env['_panel_layout']
         for viewport in (480, 600, 720, 800, 842, 1080, 1440, 1600, 1920, 2160):
-            limit, rows, _ = layout(viewport)
+            limit, rows = layout(viewport)
             self.assertAlmostEqual(limit, viewport * 0.96, delta=0.5)
             self.assertTrue(1 <= layout(viewport, True)[1] <= rows <= 9)
-        self.assertEqual(layout(0), (0, 3, True))
-        self.assertEqual(layout(842), (808, 9, True))
-        self.assertEqual(layout(842, True), (808, 2, True))
+        self.assertEqual(layout(0), (0, 3))
+        self.assertEqual(layout(842), (808, 9))
+        self.assertEqual(layout(842, True), (808, 2))
 
     def test_fit_on_open_and_group_changes(self):
         viewport = Obj(height=842)
         self.env['APP'] = Obj(activeViewport=viewport)
         group = Obj(isExpanded=True, id='refinement_settings')
-        preview = Obj(numRows=9)
-        fields = dict(file_list_preview=preview, overwrite_notice=Obj(isVisible=True))
+        preview = Obj(minimumHeight=132, maximumHeight=300, sendInfoToHTML=Mock())
+        fields = dict(export_button=preview)
         output = Obj(isExpanded=True, children=Obj(itemById=fields.get))
         inputs = dict(refinement_settings=group, output=output)
         command = Mock(commandInputs=Obj(itemById=inputs.get))
         activate = self.env['_FirstActivation']()
         activate.notify(Obj(command=command))
-        command.setDialogSize.assert_called_once_with(400, 0)
+        command.setDialogSize.assert_called_once_with(400, 617)
         self.assertFalse(group.isExpanded)
         changed = self.env['_Changed'](command, Mock())
         group.isExpanded = True
         changed.notify(Obj(input=group))
-        self.assertEqual(preview.numRows, 2)
+        self.assertEqual(preview.maximumHeight, 132)
+        preview.sendInfoToHTML.assert_called_with("list_height", "132")
         activate.notify(Obj(command=command))
         self.assertTrue(group.isExpanded)
         group.isExpanded = False
         changed.notify(Obj(input=group))
-        self.assertEqual(preview.numRows, 9)
+        self.assertEqual(preview.maximumHeight, 300)
+        preview.sendInfoToHTML.assert_called_with("list_height", "300")
         self.assertEqual(command.setDialogSize.call_count, 3)
         viewport.height = 480
         group.isExpanded = True
         changed.notify(Obj(input=group))
         command.setDialogSize.assert_called_with(400, 461)
-        self.assertEqual(preview.numRows, 1)
+        self.assertEqual(preview.maximumHeight, 132)
+        preview.sendInfoToHTML.assert_called_with("list_height", "132")
 
-    def test_native_auto_fit_fallback(self):
+    def test_dialog_size_fallback(self):
         self.env['APP'] = Obj(activeViewport=Obj(height=842))
-        command = Mock()
+        fields = {'output': Mock(isExpanded=True), 'refinement_settings': Obj(isExpanded=False)}
+        command = Mock(commandInputs=Obj(itemById=fields.get))
         command.setDialogSize.side_effect = [False, True]
         self.env['_apply_panel_layout'](command)
         self.assertEqual([call.args for call in command.setDialogSize.call_args_list],
-                         [(400, 0), (400, 808)])
+                         [(400, 617), (400, 808)])
 
     def test_body_takes_priority_regardless_of_logo_visibility(self):
         for self.logo.isVisible in (True, False):
@@ -123,9 +128,8 @@ class ExportTests(unittest.TestCase):
                         UI=Obj(createFolderDialog=lambda: dialog, messageBox=Mock()),
                         export_one=export, _show_refinement=Mock())
         button = Obj(id='export_button', isEnabled=False, sendInfoToHTML=Mock())
-        preview = Obj(text='')
         fields = dict(refinement=Obj(selectedItem=Obj(name=tr('Medium'))))
-        output = dict(export_button=button, file_list_preview=preview,
+        output = dict(export_button=button,
                       custom_filename=Obj(isEnabled=False, value=''),
                       filename_suffix=Obj(value=''), open_folder_after_export=Obj(value=False))
         selection = Obj(id='components', selectionCount=1, selection=lambda i: Obj(entity=selected))
@@ -137,23 +141,57 @@ class ExportTests(unittest.TestCase):
         changed = self.env['_Changed'](cmd, handler)
         selected = self.frame
         changed.notify(Obj(input=selection))
-        for result in ('NO_EXPORT', 'NO_EXPORT', 'ERROR', 'OK'):
-            args = Obj(action='export_selected', browserCommandInput=button)
-            button.isEnabled = False
+        button.sendInfoToHTML.assert_called_with("reset_selection", handler.items.payload)
+
+        def submit(action, **data):
+            data.setdefault('revision', handler.items.revision)
+            args = Obj(action=action, browserCommandInput=button, data=json.dumps(data))
             handler.notify(args)
-            self.assertEqual(args.returnData, result)
             self.assertFalse(handler.busy)
-            self.assertTrue(button.isEnabled)
+            return args.returnData
+
+        def check(excluded):
+            return json.loads(submit('set_excluded', excluded=excluded))
+
+        for i in range(4):
+            result = submit('export_selected')
+            if i == 2:
+                self.assertEqual(result, 'ERROR')
+            else:
+                self.assertTrue(json.loads(result)['valid'])
             selected = self.logo
             changed.notify(Obj(input=selection))
-            self.assertFalse(button.isEnabled)
-            self.assertEqual(preview.text, '')
+            self.assertFalse(handler.items.valid)
             selected = self.frame
             changed.notify(Obj(input=selection))
-            self.assertTrue(button.isEnabled)
-            self.assertEqual(preview.text, 'Frame.stl')
-            button.sendInfoToHTML.assert_called_with('reset_export', '')
-        self.assertEqual(export.call_count, 2)
+            self.assertTrue(handler.items.valid)
+            self.assertEqual(json.loads(handler.items.payload)['rows'][0][2], 'Frame.stl')
+        a = occurrence('A:1', solid=True)
+        b = occurrence('A:2', solid=True)
+        a.component.name = b.component.name = 'A'
+        selected = occurrence('parent', a, b)
+        original = json.loads(submit('list_ready'))
+        self.assertEqual([r[2] for r in original['rows']], ['A.stl', 'A_002.stl'])
+        self.assertEqual([r[2] for r in check([0])['rows']], [None, 'A.stl'])
+        self.assertTrue(output['custom_filename'].isEnabled)
+        output['custom_filename'].value = 'My Part'
+        output['filename_suffix'].value = 'V2'
+        self.assertEqual(json.loads(submit('list_ready'))['rows'][1][2], 'My Part_V2.stl')
+        self.assertFalse(check([0,1])['valid'])
+        submit('export_selected')
+        self.assertEqual(dialog.showDialog.call_count, 4)
+        check([0])
+        selected = occurrence('parent', b, a, self.frame)
+        self.assertEqual(submit('export_selected'), 'STALE')
+        self.assertEqual(handler.items.targets, [b, self.frame])
+        check([1,2])
+        dialog.showDialog = Mock(return_value=1)
+        export.side_effect = None
+        export.return_value = ('A_V2.stl', 100)
+        submit('export_selected')
+        self.assertIs(export.call_args.args[1], b)
+        self.assertEqual(export.call_args.args[-1], 'A')
+        self.assertEqual(export.call_count, 3)
         self.assertEqual(len(list(Path(temp.name).glob('BatchSTL_report_*.txt'))), 1)
         report = next(Path(temp.name).glob('BatchSTL_report_*.txt')).read_text(encoding='utf8')
         self.assertIn('导出失败' if chinese else 'FAILED', report)

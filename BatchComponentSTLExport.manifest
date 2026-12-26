@@ -6,7 +6,7 @@
   "description": {
     "": "This add-in batch exports component occurrences as individual STL files, significantly improving export efficiency over the native 3D Print function. It supports selecting multiple visible components in the viewport or Browser, adding custom filename suffixes in batches, and previewing the output filenames. The interface follows Fusion’s language (English or Simplified Chinese). Original author: Kai. Development date: 2026-12-14. Xiaohongshu username: Kai. Douyin nickname: Kai. Bilibili ID: 装置设计Kai. Instagram: kaixiang_yang_.\n\n本插件用于批量导出部件实例为独立的stl文件，在原3D print导出功能的基础上，大幅提高导出效率。可多选视窗内可见部件，可多选Browser可见部件，可批量添加命名后缀并预览。界面跟随 Fusion 语言自动显示简体中文或英文。原作者：Kai。开发日期：2026-12-14。小红书用户名：Kai。抖音昵称：Kai。Bilibili ID：装置设计Kai。Instagram账号：kaixiang_yang_。"
   },
-  "version": "1.2.4",
+  "version": "1.3.0",
   "runOnStartup": false,
   "supportedOS": "windows|mac",
   "editEnabled": true

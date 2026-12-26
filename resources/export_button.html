@@ -4,98 +4,212 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 42px;
-    overflow: hidden;
-    background: transparent;
-    font-family: Arial, Helvetica, sans-serif;
-  }
-  .container {
-    box-sizing: border-box;
-    width: 100%;
-    height: 42px;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-  }
-  #exportButton {
-    box-sizing: border-box;
-    display: block;
-    width: 100%;
-    height: 34px;
-    margin: 0;
-    border: 1px solid #047fb7;
-    border-radius: 4px;
-    background: #0696D7;
-    color: #ffffff;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    outline: none;
-  }
-  #exportButton:hover { background: #0788C5; }
-  #exportButton:active { background: #0576AD; }
-  #exportButton:focus-visible { box-shadow: 0 0 0 2px rgba(6,150,215,.28); }
-  #exportButton:disabled { opacity: .72; cursor: wait; }
+* { box-sizing:border-box }
+html,body { height:100%; margin:0; overflow:hidden; background:transparent }
+body { display:grid; grid-template-rows:34px minmax(0,1fr) 50px; color:#25292b;
+       font:13px "Segoe UI","Microsoft YaHei",sans-serif; user-select:none }
+button,input { font:inherit; color:inherit }
+button { padding:2px 7px; border:1px solid #c9ced1; border-radius:3px; background:#fff; cursor:pointer; white-space:nowrap }
+button:hover:not(:disabled) { background:#e1f3fc; border-color:#0696d7 }
+button:disabled { cursor:default; opacity:.58 }
+input[type=checkbox] { accent-color:#078cca; width:14px; height:14px; margin:0; flex:none; cursor:pointer }
+.bar,label { display:flex; align-items:center; gap:7px }
+.bar { padding:3px 1px 4px 7px; font-size:12px }
+.bar[hidden] { display:none }
+.bar label { flex:1; min-width:0; cursor:pointer; white-space:nowrap }
+#words { width:0; flex:1; border:1px solid #9da5ad; height:25px; padding:2px 5px }
+#list { background:#fff; overflow:auto; box-shadow:inset 0 0 0 1px #d9dcdf; scrollbar-width:thin }
+#list label { height:24px; padding:0 7px; cursor:pointer }
+#list label:hover { background:#e5f4fc }
+#list label.match { background:#fff0c6 }
+#list span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#list small { margin-left:auto; white-space:nowrap; color:#626971 }
+#list .off { color:#6a747c }
+#list .empty { padding:9px; color:#676e72; font-size:12px }
+#exportButton { margin:8px 0; border:1px solid #047fb7; background:#0696d7; color:#fff; font-weight:600 }
+#exportButton:hover:not(:disabled) { background:#0788c5 }
+#exportButton:disabled { background:#66889a; opacity:1 }
+@media(max-width:300px){.bar{gap:3px;padding-left:3px}button{padding:2px 4px}}
 </style>
 </head>
 <body>
-  <div class="container">
-    <button id="exportButton" type="button">Export Selected</button>
-  </div>
-  <script>
-    (function () {
-      const button = document.getElementById('exportButton');
-      const zh = window.location && window.location.hash === '#zh-CN';
-      const idle = zh ? '导出选中部件' : 'Export Selected';
-      if (zh) document.documentElement.lang = 'zh-CN';
-      button.textContent = idle;
-      let busy = false;
-      let request = 0;
-      function resetButton() {
-        ++request;
-        busy = false;
-        button.disabled = false;
-        button.textContent = idle;
+<div class="bar" id="normal">
+  <label><input id="all" type="checkbox"><span id="count" aria-live="polite"></span></label>
+  <button id="undo" disabled></button><button id="bulk"></button>
+</div>
+<div class="bar" id="filter" hidden>
+  <input id="words" type="text" autocomplete="off">
+  <button id="apply"></button><button id="cancel"></button>
+</div>
+<div id="list"></div>
+<button id="exportButton" disabled></button>
+<script>
+function matches(rows, words) {
+  const terms = words.toLowerCase().split(/[\s,，、;；]+/).filter(Boolean);
+  return rows.map(([,name,file]) => file !== null && terms.some(t => name.toLowerCase().includes(t)));
+}
+function toggleRange(rows, anchor, index, on, shift) {
+  const start = shift && anchor >= 0 ? anchor : index;
+  return rows.map((r,i) => i >= Math.min(start,index) && i <= Math.max(start,index) ? on : r[2] !== null);
+}
+(function () {
+  const zh = location.hash === '#zh-CN';
+  const t = (en,cn) => zh ? cn : en;
+  const el = id => document.getElementById(id);
+  document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  const list = el('list'), all = el('all'), words = el('words'), action = el('exportButton');
+  const undo = el('undo'), bulk = el('bulk'), apply = el('apply');
+  const idle = t('Export Selected','导出选中部件');
+  let state = {revision:-1, rows:[], valid:false}, anchor = -1, history = [];
+  let request = 0, busy = false, filtering = false, exporting = false;
+  undo.textContent = t('Undo','撤销');
+  bulk.textContent = t('Exclude by name…','按名称排除…');
+  words.value = t('screw nut bolt 螺钉 螺丝 螺母','螺钉 螺丝 螺母 screw nut bolt');
+  words.title = words.placeholder = t('Match any word, separated by spaces or commas','匹配任意关键词，空格或逗号分隔');
+  words.setAttribute('aria-label',words.title);
+  el('cancel').textContent = t('Cancel','取消');
+  all.title = t('Select all / clear all','全选 / 全不选');
+  action.title = t('Existing files are never overwritten.','已有文件不会被覆盖。');
+  list.title = t('Shift-click to check or clear a range.','按住 Shift 点击可连续勾选或取消。');
+  function checked() { return state.rows.map(r => r[2] !== null); }
+  function controls() {
+    const n = state.rows.length, count = checked().filter(Boolean).length;
+    all.checked = !!n && count === n;
+    all.indeterminate = count > 0 && count < n;
+    all.disabled = busy || !n;
+    undo.disabled = busy || !history.length;
+    bulk.disabled = busy || !count;
+    el('count').textContent = t('Selected ','已勾选 ') + count + ' / ' + n;
+    el('normal').hidden = filtering;
+    el('filter').hidden = !filtering;
+    action.disabled = busy || filtering || !state.valid;
+    action.textContent = exporting ? t('Exporting…','正在导出…') : idle;
+  }
+  function highlight() {
+    const hits = matches(state.rows, filtering ? words.value : '');
+    const n = hits.filter(Boolean).length;
+    apply.textContent = t('Exclude ','排除 ') + n + t('',' 项');
+    apply.disabled = busy || !n;
+    hits.forEach((hit,i) => list.children[i].classList.toggle('match',hit));
+  }
+  function render() {
+    const offset = list.scrollTop;
+    const focus = document.activeElement?.dataset?.index;
+    const fragment = document.createDocumentFragment();
+    state.rows.forEach(([path,name,file],i) => {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      const title = document.createElement('span');
+      box.type = 'checkbox';
+      box.dataset.index = i;
+      box.checked = file !== null;
+      box.disabled = filtering;
+      title.textContent = file || name;
+      label.title = (file || name) + '\n' + path + '\n' + list.title;
+      label.append(box,title);
+      if (!file) {
+        label.className = 'off';
+        const note = document.createElement('small');
+        note.textContent = t('Excluded','已排除');
+        label.append(note);
       }
-      window.fusionJavaScriptHandler = {
-        handle: function (action) {
-          if (action === 'reset_export') resetButton();
-          return 'OK';
-        }
-      };
-      button.addEventListener('click', function () {
-        if (busy) return;
-        const current = ++request;
-        function finish() {
-          if (current === request) resetButton();
-        }
-        if (typeof adsk === 'undefined' || typeof adsk.fusionSendData !== 'function') {
-          button.textContent = zh ? '无法连接到 Fusion' : 'Fusion connection unavailable';
-          window.setTimeout(finish, 1600);
-          return;
-        }
-        busy = true;
-        button.disabled = true;
-        button.textContent = zh ? '正在导出…' : 'Exporting...';
-        try {
-          const response = adsk.fusionSendData('export_selected', '');
-          if (response && typeof response.then === 'function') {
-            response.then(finish, finish);
-          } else {
-            finish();
-          }
-        } catch (error) {
-          finish();
-        }
+      label.addEventListener('click', e => {
+        if (filtering || busy) { e.preventDefault(); return; }
+        const native = e.target === box;
+        if (!native) e.preventDefault();
+        const on = native ? box.checked : !box.checked;
+        const next = toggleRange(state.rows,anchor,i,on,e.shiftKey);
+        anchor = i;
+        change(next);
       });
-    })();
-  </script>
+      fragment.append(label);
+    });
+    if (!state.rows.length) {
+      const hint = document.createElement('div');
+      hint.className = 'empty';
+      hint.textContent = t('Select a component with visible bodies.','请选择包含可见实体或网格的部件。');
+      fragment.append(hint);
+    }
+    list.replaceChildren(fragment);
+    list.scrollTop = offset;
+    if (focus !== undefined) list.children[focus]?.firstElementChild?.focus({preventScroll:true});
+    controls();
+    highlight();
+  }
+  function receive(data) {
+    const next = typeof data === 'string' ? JSON.parse(data) : data;
+    if (!next || !Array.isArray(next.rows)) throw Error('No list data');
+    if (next.revision < state.revision) return;
+    if (next.rows.length !== state.rows.length || next.rows.some((r,i)=>r[0] !== state.rows[i][0])) {
+      history = [];
+      anchor = -1;
+      filtering = false;
+    }
+    state = next;
+    render();
+  }
+  window.fusionJavaScriptHandler = {
+    handle: (key,data) => {
+      if (key === 'reset_selection') {
+        ++request;
+        busy = exporting = false;
+        receive(data);
+      }
+      if (key === 'list_state') receive(data);
+      if (key === 'list_height') document.body.style.maxHeight = Number(data)+'px';
+      return 'OK';
+    }
+  };
+  async function send(key, data={}) {
+    if (busy) return;
+    const current = ++request;
+    busy = true;
+    exporting = key === 'export_selected';
+    controls();
+    try {
+      let result = await adsk.fusionSendData(key, JSON.stringify({revision:state.revision,...data}));
+      if (current !== request) return;
+      if (result === 'STALE' || result === 'ERROR') {
+        history = [];
+        anchor = -1;
+        result = await adsk.fusionSendData('list_ready','{}');
+      }
+      if (current === request) receive(result);
+    } catch (err) {
+      if (current !== request) return;
+      state.valid = false;
+      history = [];
+      setTimeout(() => { if (current === request) send('list_ready'); },800);
+    } finally {
+      if (current === request) {
+        exporting = busy = false;
+        render();
+      }
+    }
+  }
+  function change(next,remember=true) {
+    if (busy) return;
+    if (remember) {
+      history.push(checked());
+      if (history.length > 20) history.shift();
+    }
+    send('set_excluded',{excluded: next.flatMap((v,i)=>v?[]:[i])});
+  }
+  all.onchange = () => { anchor=-1; change(state.rows.map(()=>all.checked)); };
+  undo.onclick = () => { anchor=-1; if(history.length) change(history.pop(),false); };
+  bulk.onclick = () => { filtering=true; render(); words.focus(); words.select(); };
+  el('cancel').onclick = () => { filtering=false; render(); };
+  words.oninput = highlight;
+  apply.onclick = () => {
+    const hits=matches(state.rows,words.value);
+    filtering=false;
+    anchor=-1;
+    change(checked().map((v,i)=>v&&!hits[i]));
+  };
+  action.onclick = () => send('export_selected');
+  render();
+  send('list_ready');
+})();
+</script>
 </body>
 </html>

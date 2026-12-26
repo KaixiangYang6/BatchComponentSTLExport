@@ -4,51 +4,97 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-test('Chinese label survives progress, reset and missing Fusion bridge', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../resources/export_button.html'), 'utf8');
-  const button = { addEventListener(name, callback) { this[name] = callback; } };
-  const window = { location: { hash: '#zh-CN' }, setTimeout() {} };
-  const document = { documentElement: {}, getElementById: () => button };
-  const context = { window, document };
-  vm.runInNewContext(html.split('<script>')[1].split('</script>')[0], context);
-  assert.equal(button.textContent, '导出选中部件');
-  button.click();
-  assert.equal(button.textContent, '无法连接到 Fusion');
-  context.adsk = { fusionSendData: () => new Promise(() => {}) };
-  button.click();
-  assert.equal(button.textContent, '正在导出…');
-  window.fusionJavaScriptHandler.handle('reset_export', '');
-  assert.equal(button.textContent, '导出选中部件');
+const html = fs.readFileSync(path.join(__dirname,'../resources/export_button.html'),'utf8');
+const js = html.split('<script>')[1].split('</script>')[0];
+new vm.Script(js);
+const logic = {};
+vm.runInNewContext(js.split('(function ()')[0],logic);
+const rows = ['结构件 M3','螺母','Screw M3','螺钉','Washer'].map((n,i)=>[i,n,n+'.stl']);
+
+test('keywords match names, not suffixes, and ignore unchecked rows',()=>{
+  const copy = rows.map(r=>r.slice());
+  copy[3][2]=null;
+  copy[0][2]='screw.stl';
+  assert.deepEqual(logic.matches(copy,'螺母、screw，螺钉'),[false,true,true,false,false]);
+  assert.deepEqual(logic.matches(copy,' , '),copy.map(()=>false));
 });
 
-test('retry after lost response, stale completion, rejection or bridge error', async () => {
-  const html = fs.readFileSync(path.join(__dirname, '../resources/export_button.html'), 'utf8');
-  const button = { addEventListener(name, callback) { this[name] = callback; } };
-  const window = {};
-  const pending = [];
-  const adsk = {
-    fusionSendData() {
-      return new Promise((resolve, reject) => pending.push({resolve, reject}));
-    }
+test('range selection works in both directions and resets without an anchor',()=>{
+  assert.deepEqual(logic.toggleRange(rows,1,3,false,true),[true,false,false,false,true]);
+  assert.deepEqual(logic.toggleRange(rows,3,1,false,true),[true,false,false,false,true]);
+  assert.deepEqual(logic.toggleRange(rows,-1,3,false,true),[true,true,true,false,true]);
+  assert.deepEqual(logic.toggleRange(rows,1,3,false,false),[true,true,true,false,true]);
+});
+
+function mount(hash='') {
+  function element() {
+    return {
+      dataset:{}, children:[], classList:{ toggle(){} }, style:{},
+      addEventListener(key,fn) { this[key]=fn; },
+      setAttribute(){}, focus(){}, select(){},
+      append(...kids) { this.children.push(...kids); },
+      replaceChildren(fragment) { this.children=fragment.children; }
+    };
+  }
+  const elements={}, pending=[], timers=[], window={};
+  const document={
+    documentElement:{}, createElement:element, createDocumentFragment:element,
+    getElementById:id=>elements[id]??=element()
   };
-  vm.runInNewContext(html.split('<script>')[1].split('</script>')[0], {
-    document: {getElementById: () => button}, window, adsk
-  });
-  button.click();
-  button.click();
-  assert.equal(pending.length, 1);
-  assert.equal(button.disabled, true);
-  window.fusionJavaScriptHandler.handle('reset_export', '');
-  assert.equal(button.disabled, false);
-  button.click();
-  pending[0].resolve('NO_EXPORT');
-  await Promise.resolve();
-  assert.equal(button.disabled, true);
-  pending[1].reject(new Error('failed'));
-  await Promise.resolve();
-  assert.equal(button.disabled, false);
-  adsk.fusionSendData = () => { throw new Error('bridge'); };
-  button.click();
-  assert.equal(button.disabled, false);
-  assert.equal(button.textContent, 'Export Selected');
+  const adsk={fusionSendData(action,data) {
+    return new Promise((resolve,reject)=>pending.push({resolve,reject,action,data:JSON.parse(data)}));
+  }};
+  vm.runInNewContext(js,{window,document,location:{hash},adsk,setTimeout:fn=>timers.push(fn)});
+  return {el:elements,handle:window.fusionJavaScriptHandler.handle,pending,timers};
+}
+
+const ready=JSON.stringify({revision:1,rows,valid:true});
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('lost response, reselection, late response and failed export recover in Chinese',async()=>{
+  const {el,handle,pending,timers}=mount('#zh-CN');
+  pending.shift().resolve(ready);
+  await tick();
+  const button=el.exportButton;
+  assert.equal(button.textContent,'导出选中部件');
+  button.onclick();
+  button.onclick();
+  assert.equal(button.textContent,'正在导出…');
+  assert.equal(pending.length,1);
+  assert.ok(button.disabled);
+  handle('reset_selection',ready);
+  assert.equal(button.disabled,false);
+  button.onclick();
+  pending.shift().resolve(ready);
+  await tick();
+  assert.ok(button.disabled);
+  pending.shift().reject(Error('bridge unavailable'));
+  await tick();
+  timers.shift()();
+  const request=pending.shift();
+  assert.equal(request.action,'list_ready');
+  request.resolve(ready);
+  await tick();
+  assert.equal(button.disabled,false);
+  assert.equal(button.textContent,'导出选中部件');
+});
+
+test('preview first, confirm exclusion, then undo without changing roots',async()=>{
+  const {el,pending}=mount();
+  pending.shift().resolve(ready);
+  await tick();
+  el.bulk.onclick();
+  assert.equal(el.apply.textContent,'Exclude 3');
+  assert.ok(el.exportButton.disabled);
+  assert.equal(pending.length,0);
+  el.apply.onclick();
+  const change=pending.shift();
+  assert.deepEqual(change.data,{revision:1,excluded:[1,2,3]});
+  const updated=rows.map(([p,n,f],i)=>[p,n,i>0&&i<4?null:f]);
+  change.resolve(JSON.stringify({revision:2,rows:updated,valid:true}));
+  await tick();
+  assert.equal(el.count.textContent,'Selected 2 / 5');
+  assert.ok(el.all.indeterminate);
+  el.undo.onclick();
+  assert.deepEqual(pending.shift().data,{revision:2,excluded:[]});
 });
